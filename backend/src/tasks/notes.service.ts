@@ -2,13 +2,18 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { CreateNoteDto, UpdateNoteDto } from './dto/note.dto';
+import { CreateListDto, UpdateListDto } from './dto/create-list.dto';
 import { Note } from './note.schema';
+import { NoteList } from './note-list.schema';
 
 const DEFAULT_COLOR = '#FFF6D8';
 
 @Injectable()
 export class NotesService {
-  constructor(@InjectModel(Note.name) private readonly noteModel: Model<Note>) {}
+  constructor(
+    @InjectModel(Note.name) private readonly noteModel: Model<Note>,
+    @InjectModel(NoteList.name) private readonly listModel: Model<NoteList>,
+  ) {}
 
   async list(userId: string) {
     const notes = await this.noteModel.find({ userId }).sort({ pinned: -1, updatedAt: -1 }).exec();
@@ -30,18 +35,20 @@ export class NotesService {
       color: dto.color ?? DEFAULT_COLOR,
       pinned: dto.pinned ?? false,
       blocks: parseBlocks(dto.blocksJson),
+      listId: dto.listId || null,
     });
     return this.toView(note);
   }
 
   async update(userId: string, id: string, dto: UpdateNoteDto) {
     this.assertId(id);
-    const $set: Record<string, string | boolean | Record<string, unknown>[]> = {};
+    const $set: Record<string, string | boolean | null | Record<string, unknown>[]> = {};
     if (dto.title !== undefined) $set.title = dto.title.trim();
     if (dto.body !== undefined) $set.body = dto.body;
     if (dto.color !== undefined) $set.color = dto.color;
     if (dto.pinned !== undefined) $set.pinned = dto.pinned;
     if (dto.blocksJson !== undefined) $set.blocks = parseBlocks(dto.blocksJson);
+    if (dto.listId !== undefined) $set.listId = dto.listId || null;
     const note = await this.noteModel.findOneAndUpdate({ _id: id, userId }, { $set }, { new: true }).exec();
     if (!note) throw new NotFoundException('Заметка не найдена');
     return this.toView(note);
@@ -51,6 +58,34 @@ export class NotesService {
     this.assertId(id);
     const note = await this.noteModel.findOneAndDelete({ _id: id, userId }).exec();
     if (!note) throw new NotFoundException('Заметка не найдена');
+    return { ok: true };
+  }
+
+  async lists(userId: string) {
+    const lists = await this.listModel.find({ userId }).sort({ createdAt: 1 }).exec();
+    return lists.map((list) => ({ id: list.id, name: list.name, color: list.color }));
+  }
+
+  async createList(userId: string, dto: CreateListDto) {
+    const list = await this.listModel.create({ userId, name: dto.name.trim(), color: dto.color });
+    return { id: list.id, name: list.name, color: list.color };
+  }
+
+  async updateList(userId: string, id: string, dto: UpdateListDto) {
+    this.assertId(id);
+    const $set: Record<string, string> = {};
+    if (dto.name !== undefined) $set.name = dto.name.trim();
+    if (dto.color !== undefined) $set.color = dto.color;
+    const list = await this.listModel.findOneAndUpdate({ _id: id, userId }, { $set }, { new: true }).exec();
+    if (!list) throw new NotFoundException('Список не найден');
+    return { id: list.id, name: list.name, color: list.color };
+  }
+
+  async removeList(userId: string, id: string) {
+    this.assertId(id);
+    const list = await this.listModel.findOneAndDelete({ _id: id, userId }).exec();
+    if (!list) throw new NotFoundException('Список не найден');
+    await this.noteModel.updateMany({ userId, listId: id }, { $set: { listId: null } }).exec();
     return { ok: true };
   }
 
@@ -66,9 +101,19 @@ export class NotesService {
       color: note.color,
       pinned: note.pinned,
       blocks: Array.isArray(note.blocks) ? note.blocks : [],
+      listId: note.listId ?? null,
       updatedAt: note.updatedAt?.toISOString() ?? new Date().toISOString(),
     };
   }
+}
+
+const TEXT_COLORS = new Set(['#3A2614', '#BE185D', '#DC2626', '#C2410C', '#15803D', '#1D4ED8', '#7C3AED']);
+const FILL_COLORS = new Set(['#FDE68A', '#FBCFE8', '#BBF7D0', '#BFDBFE', '#FED7AA', '#E9D5FF']);
+
+function knownPaint(value: unknown, allowed: Set<string>) {
+  if (typeof value !== 'string') return undefined;
+  const hex = value.toUpperCase();
+  return allowed.has(hex) ? hex : undefined;
 }
 
 function parseStyle(value: unknown) {
@@ -78,20 +123,24 @@ function parseStyle(value: unknown) {
     source.size === 's' || source.size === '14' ? '14' : source.size === 'l' || source.size === '22' ? '22' : source.size === '12' ? '12' : source.size === '18' ? '18' : source.size === '28' ? '28' : source.size === '36' ? '36' : source.size === 'm' || source.size === '16' ? '16' : undefined;
   const font: 'sans' | 'serif' | 'times' | 'script' | 'mono' | undefined =
     source.font === 'sans' || source.font === 'serif' || source.font === 'times' || source.font === 'script' || source.font === 'mono' ? source.font : undefined;
+  const color = knownPaint(source.color, TEXT_COLORS);
+  const fill = knownPaint(source.fill, FILL_COLORS);
   const style = {
     bold: source.bold === true,
     italic: source.italic === true,
     underline: source.underline === true,
     ...(size ? { size } : {}),
     ...(font ? { font } : {}),
+    ...(color ? { color } : {}),
+    ...(fill ? { fill } : {}),
   };
-  if (!style.bold && !style.italic && !style.underline && !size && !font) return undefined;
+  if (!style.bold && !style.italic && !style.underline && !size && !font && !color && !fill) return undefined;
   return style;
 }
 
 function parseSpans(value: unknown) {
   if (!Array.isArray(value)) return [];
-  const spans: { text: string; bold?: boolean; italic?: boolean; underline?: boolean; size?: '12' | '14' | '16' | '18' | '22' | '28' | '36'; font?: 'sans' | 'serif' | 'times' | 'script' | 'mono' }[] = [];
+  const spans: { text: string; bold?: boolean; italic?: boolean; underline?: boolean; size?: '12' | '14' | '16' | '18' | '22' | '28' | '36'; font?: 'sans' | 'serif' | 'times' | 'script' | 'mono'; color?: string; fill?: string }[] = [];
   let total = 0;
   for (const item of value) {
     if (!item || typeof item !== 'object') continue;

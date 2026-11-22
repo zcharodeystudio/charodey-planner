@@ -26,11 +26,6 @@ export default function ProfileScreen() {
   }, [paletteOpen]);
   useAndroidBack(onHardwareBack);
 
-  const openTasks = () => {
-    planner.apply({ scope: 'all', listId: null, range: 'all' });
-    router.navigate('/(app)/(tabs)/today' as Href);
-  };
-
   return (
     <Screen>
       <View style={styles.scroll}>
@@ -55,9 +50,7 @@ export default function ProfileScreen() {
             <Text style={styles.email}>{user?.email}</Text>
           </View>
 
-          <Entry title="Задачи" onPress={openTasks} />
           <Entry title="Списки" onPress={() => router.push('/(app)/lists' as Href)} />
-          <Entry title="Заметки" onPress={() => router.push('/(app)/notes' as Href)} />
           <Text style={styles.section}>Настройки</Text>
           <View style={styles.settings}>
             <Setting icon="arrow-up" title="Новые задачи сверху" hint="Выключено: в течение дня задачи идут по времени, с раннего к позднему" value={planner.newOnTop} onChange={planner.setNewOnTop} />

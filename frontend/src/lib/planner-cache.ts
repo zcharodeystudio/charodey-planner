@@ -64,12 +64,22 @@ export function readTasksCache(userId: string, view: string) {
   return readJson<{ tasks: Task[]; lists: TaskListItem[] }>(tasksCacheKey(userId, view));
 }
 
+export function peekLatestTasks(userId: string) {
+  return peekJson<{ tasks: Task[]; lists: TaskListItem[] }>(key(userId, 'tasks.latest'));
+}
+
+export function readLatestTasks(userId: string) {
+  return readJson<{ tasks: Task[]; lists: TaskListItem[] }>(key(userId, 'tasks.latest'));
+}
+
 export function writeTasksCache(userId: string, view: string, tasks: Task[], lists: TaskListItem[]) {
   const light = tasks.map((task) => ({
     ...task,
     files: (task.files ?? []).map((file) => ({ name: file.name, mimeType: file.mimeType, data: file.data.length > 80_000 ? '' : file.data })),
   }));
-  return writeJson(tasksCacheKey(userId, view), { tasks: light, lists });
+  const payload = { tasks: light, lists };
+  void writeJson(key(userId, 'tasks.latest'), payload);
+  return writeJson(tasksCacheKey(userId, view), payload);
 }
 
 export function adoptSavedTask(task: Task) {
@@ -103,4 +113,16 @@ export function readNotesCache(userId: string) {
 
 export function writeNotesCache(userId: string, notes: NoteItem[]) {
   return writeJson(key(userId, 'notes'), notes);
+}
+
+export function peekNoteListsCache(userId: string) {
+  return peekJson<TaskListItem[]>(key(userId, 'note-lists'));
+}
+
+export function readNoteListsCache(userId: string) {
+  return readJson<TaskListItem[]>(key(userId, 'note-lists'));
+}
+
+export function writeNoteListsCache(userId: string, lists: TaskListItem[]) {
+  return writeJson(key(userId, 'note-lists'), lists);
 }

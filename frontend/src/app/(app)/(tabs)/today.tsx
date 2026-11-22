@@ -28,6 +28,7 @@ const FILTERS: Array<{ kind: 'range'; id: ViewRange; label: string } | { kind: '
 const LAYOUTS: { id: TaskLayout; label: string }[] = [
   { id: 'list', label: 'Списком' },
   { id: 'dates', label: 'По датам' },
+  { id: 'calendar', label: 'Календарь' },
 ];
 
 export default function TodayScreen() {

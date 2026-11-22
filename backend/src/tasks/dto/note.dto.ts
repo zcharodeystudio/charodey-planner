@@ -24,6 +24,11 @@ export class CreateNoteDto {
   @IsString()
   @MaxLength(200_000)
   blocksJson?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(24)
+  listId?: string | null;
 }
 
 export class UpdateNoteDto {
@@ -50,4 +55,9 @@ export class UpdateNoteDto {
   @IsString()
   @MaxLength(200_000)
   blocksJson?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(24)
+  listId?: string | null;
 }

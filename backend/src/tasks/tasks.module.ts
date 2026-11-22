@@ -5,6 +5,7 @@ import { TaskList, TaskListSchema } from './list.schema';
 import { ListsController } from './lists.controller';
 import { ListsService } from './lists.service';
 import { Note, NoteSchema } from './note.schema';
+import { NoteList, NoteListSchema } from './note-list.schema';
 import { NotesController } from './notes.controller';
 import { NotesService } from './notes.service';
 import { Project, ProjectSchema } from './project.schema';
@@ -22,6 +23,7 @@ import { TasksService } from './tasks.service';
       { name: Project.name, schema: ProjectSchema },
       { name: Board.name, schema: BoardSchema },
       { name: Note.name, schema: NoteSchema },
+      { name: NoteList.name, schema: NoteListSchema },
     ]),
   ],
   controllers: [TasksController, ListsController, ProjectsController, BoardsController, NotesController],

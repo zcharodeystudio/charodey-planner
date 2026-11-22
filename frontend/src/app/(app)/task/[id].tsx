@@ -6,6 +6,7 @@ import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, Tex
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, type TaskFile, type TaskListItem, type TaskStep } from '@/api/client';
+import { TaskSteps } from '@/components/task-steps';
 import { ErrorBanner } from '@/components/ui/error-banner';
 import { WhenSheet } from '@/components/when-sheet';
 import { PageSkeleton } from '@/components/ui/skeleton';
@@ -548,15 +549,7 @@ export default function TaskScreen() {
         ) : null}
         <View style={styles.block}>
           <Text style={styles.label}>Шаги</Text>
-          {steps.map((step) => (
-            <Pressable key={step.id} onPress={() => setSteps((current) => current.map((item) => (item.id === step.id ? { ...item, done: !item.done } : item)))} style={styles.step}>
-              <Ionicons name={step.done ? 'checkbox' : 'square-outline'} size={20} color={theme.primary} />
-              <Text style={[styles.stepText, step.done && styles.stepDone]}>{step.title}</Text>
-              <Pressable onPress={() => setSteps((current) => current.filter((item) => item.id !== step.id))}>
-                <Ionicons name="close" size={18} color={colors.textSecondary} />
-              </Pressable>
-            </Pressable>
-          ))}
+          <TaskSteps steps={steps} maxLength={STEP_MAX} onChange={setSteps} />
           {stepOpen ? (
             <View style={styles.noteRow}>
               <TextInput

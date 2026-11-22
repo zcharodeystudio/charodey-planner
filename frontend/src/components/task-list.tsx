@@ -6,16 +6,18 @@ import { ScrollView } from 'react-native-gesture-handler';
 import { occursOn } from '@charodey/validation';
 import { api, type Task, type TaskListItem } from '@/api/client';
 import { SwipeToDelete } from '@/components/swipe-to-delete';
+import { TaskCalendar } from '@/components/task-calendar';
 import { TaskCard } from '@/components/task-card';
 import { WhenSheet } from '@/components/when-sheet';
-import { datePresets, formatDayLabel, isOverdue, rangeBounds, todayISO, type ViewRange } from '@/lib/dates';
+import { datePresets, formatDayLabel, formatLongDate, isOverdue, rangeBounds, todayISO, type ViewRange } from '@/lib/dates';
 import { completeTask, skipOccurrence } from '@/lib/recurrence';
 import { getErrorMessage } from '@/lib/errors';
 import { cancelTaskReminder, syncTaskReminder } from '@/lib/notifications';
-import { peekTasksCache, readTasksCache, sameLists, sameTasks, setActiveTaskView, subscribePlannerCache, writeTasksCache } from '@/lib/planner-cache';
+import { peekLatestTasks, peekTasksCache, readLatestTasks, readTasksCache, sameLists, sameTasks, setActiveTaskView, subscribePlannerCache, writeTasksCache } from '@/lib/planner-cache';
 import { showToast } from '@/lib/toast';
 import { useAuth } from '@/store/auth-context';
 import { usePlanner, SORTS, type SortMode, type TaskScope } from '@/store/planner-context';
+import { useSelectedDate } from '@/store/date-context';
 import { useTheme } from '@/store/theme-context';
 import { colors, radii, spacing } from '@/theme/theme';
 
@@ -25,6 +27,18 @@ function taskBadges(task: Task, lists: TaskListItem[], showList: boolean) {
     listColor: list?.color,
     listName: showList ? list?.name : undefined,
   };
+}
+
+function viewSnapshot(userId: string, viewKey: string, date: string) {
+  return peekTasksCache(userId, viewKey) ?? peekTasksCache(userId, `${viewKey}:${date}`);
+}
+
+function storedTasks(userId: string, viewKey: string, date: string) {
+  return viewSnapshot(userId, viewKey, date) ?? peekLatestTasks(userId);
+}
+
+async function readViewTasks(userId: string, viewKey: string, date: string) {
+  return viewSnapshot(userId, viewKey, date) ?? (await readTasksCache(userId, viewKey)) ?? (await readTasksCache(userId, `${viewKey}:${date}`));
 }
 
 function normalize(task: Task): Task {
@@ -47,11 +61,13 @@ function normalize(task: Task): Task {
 
 export function TaskList({ date, tools = false }: { date: string; tools?: boolean }) {
   const theme = useTheme();
+  const { setDate } = useSelectedDate();
+  const [calendarMode, setCalendarMode] = useState<'week' | 'month'>('week');
   const { user } = useAuth();
   const planner = usePlanner();
   const bounds = tools ? rangeBounds(date, planner.range, planner.rangeFrom, planner.rangeTo) : { from: date, to: date };
-  const viewKey = `${tools ? planner.scope : 'day'}:${tools ? planner.range : 'day'}:${bounds.from}:${bounds.to}:${date}`;
-  const opened = user?.id ? peekTasksCache(user.id, viewKey) : null;
+  const viewKey = `${tools ? planner.scope : 'day'}:${tools ? planner.range : 'day'}:${bounds.from}:${bounds.to}`;
+  const opened = user?.id ? storedTasks(user.id, viewKey, date) : null;
   const [tasks, setTasks] = useState<Task[]>(() => (opened ? opened.tasks.map(normalize) : []));
   const [lists, setLists] = useState<TaskListItem[]>(() => opened?.lists ?? []);
   const [loading, setLoading] = useState(!opened);
@@ -93,10 +109,12 @@ export function TaskList({ date, tools = false }: { date: string; tools?: boolea
   listsRef.current = lists;
   if (shownView.current !== viewKey) {
     shownView.current = viewKey;
-    const next = user?.id ? peekTasksCache(user.id, viewKey) : null;
-    setTasks(next ? next.tasks.map(normalize) : []);
-    setLists(next?.lists ?? []);
-    setLoading(!next);
+    const next = user?.id ? viewSnapshot(user.id, viewKey, date) : null;
+    if (next) {
+      setTasks(next.tasks.map(normalize));
+      setLists(next.lists);
+      setLoading(false);
+    } else if (tasksRef.current.length === 0) setLoading(true);
   }
 
   const keep = (nextTasks: Task[], nextLists: TaskListItem[]) => {
@@ -120,7 +138,8 @@ export function TaskList({ date, tools = false }: { date: string; tools?: boolea
       const userId = user?.id ?? '';
       let showedCache = tasksRef.current.length > 0;
       if (userId && mode !== 'refresh') {
-        const cached = peekTasksCache(userId, viewKey) ?? (await readTasksCache(userId, viewKey));
+        let cached = await readViewTasks(userId, viewKey, date);
+        if (!cached && tasksRef.current.length === 0) cached = peekLatestTasks(userId) ?? (await readLatestTasks(userId));
         if (token !== loadGen.current || localRev.current !== revision) return;
         if (cached) {
           showedCache = true;
@@ -501,6 +520,17 @@ export function TaskList({ date, tools = false }: { date: string; tools?: boolea
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load('refresh')} tintColor={theme.primary} />}
           showsVerticalScrollIndicator={false}
         >
+          {tools && planner.layout === 'calendar' ? (
+            <TaskCalendar
+              tasks={tasks}
+              anchor={date}
+              mode={calendarMode}
+              onMode={setCalendarMode}
+              onAnchor={setDate}
+              onOpen={(task) => router.push(`/(app)/task/${task.id}` as Href)}
+            />
+          ) : (
+            <>
           {error ? <Text style={styles.error}>{error}</Text> : null}
           {rows.length === 0 && !error ? (
             <View style={styles.empty}>
@@ -527,17 +557,30 @@ export function TaskList({ date, tools = false }: { date: string; tools?: boolea
                 style={drag?.hoverKey === row.key ? [styles.hover, { borderTopColor: theme.primary }] : undefined}
               >
                 {row.kind === 'header' ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityState={{ expanded: !collapsedDays.has(row.day) }}
-                    accessibilityLabel={row.title}
-                    onPress={() => toggleDay(row.day)}
-                    style={styles.sectionRow}
-                  >
-                    <Ionicons name={collapsedDays.has(row.day) ? 'chevron-forward' : 'chevron-down'} size={16} color={colors.textSecondary} />
-                    <Text style={styles.section}>{row.title}</Text>
-                    <Text style={styles.sectionCount}>{row.count}</Text>
-                  </Pressable>
+                  <View style={styles.sectionRow}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityState={{ expanded: !collapsedDays.has(row.day) }}
+                      accessibilityLabel={row.title}
+                      onPress={() => toggleDay(row.day)}
+                      style={styles.sectionMain}
+                    >
+                      <Ionicons name={collapsedDays.has(row.day) ? 'chevron-forward' : 'chevron-down'} size={16} color={colors.textSecondary} />
+                      <Text style={styles.section}>{`${row.title} (${row.count})`}</Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityLabel={`Добавить задачу на ${row.title}`}
+                      hitSlop={8}
+                      onPress={() => {
+                        setQuickDate(row.day === 'undated' ? todayISO() : row.day);
+                        setQuickTime(null);
+                        setQuick(true);
+                      }}
+                      style={styles.sectionAdd}
+                    >
+                      <Ionicons name="add" size={22} color={theme.primary} />
+                    </Pressable>
+                  </View>
                 ) : (
                   <SwipeToDelete
                     key={`${row.task.id}-${swipeKey}`}
@@ -570,6 +613,8 @@ export function TaskList({ date, tools = false }: { date: string; tools?: boolea
                 )}
               </View>
             ))}
+            </>
+          )}
         </ScrollView>
         </View>
       )}
@@ -592,6 +637,13 @@ export function TaskList({ date, tools = false }: { date: string; tools?: boolea
                   </Pressable>
                 );
               })}
+              {datePresets().some((item) => item.date === quickDate && item.time === quickTime) ? null : (
+                <View style={[styles.preset, { backgroundColor: theme.primary, borderColor: theme.primary }]}>
+                  <Text numberOfLines={1} style={[styles.presetText, { color: theme.onPrimary }]}>
+                    {`${formatLongDate(quickDate)}${quickTime ? ` ${quickTime}` : ''}`}
+                  </Text>
+                </View>
+              )}
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Дата"
@@ -820,8 +872,9 @@ const styles = StyleSheet.create({
   emptyText: { fontSize: 15, lineHeight: 21, color: colors.textSecondary },
   error: { color: colors.error, fontSize: 14 },
   sectionRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: spacing.sm, minHeight: 36 },
+  sectionMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36 },
   section: { flex: 1, fontSize: 14, fontWeight: '800', color: colors.textSecondary },
-  sectionCount: { fontSize: 13, fontWeight: '700', color: colors.textSecondary },
+  sectionAdd: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   hover: { borderTopWidth: 2 },
   lifted: { opacity: 0.35 },
   ghost: {

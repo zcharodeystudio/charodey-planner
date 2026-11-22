@@ -13,6 +13,7 @@ export function NameColorForm({
   onColor,
   onCancel,
   onSubmit,
+  submitTitle = 'Создать',
 }: {
   placeholder: string;
   value: string;
@@ -23,6 +24,7 @@ export function NameColorForm({
   onColor: (color: string) => void;
   onCancel: () => void;
   onSubmit: () => void;
+  submitTitle?: string;
 }) {
   return (
     <View style={styles.create}>
@@ -44,7 +46,7 @@ export function NameColorForm({
           <Button title="Отмена" variant="secondary" onPress={onCancel} />
         </View>
         <View style={styles.flex}>
-          <Button title="Создать" onPress={onSubmit} />
+          <Button title={submitTitle} onPress={onSubmit} />
         </View>
       </View>
     </View>

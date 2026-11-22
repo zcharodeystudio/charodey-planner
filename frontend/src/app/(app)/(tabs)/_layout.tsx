@@ -45,6 +45,13 @@ export default function TabsLayout() {
           tabBarIcon: ({ color, size }) => <Ionicons name="checkbox-outline" size={size} color={color} />,
         }}
       />
+      <Tabs.Screen
+        name="notes"
+        options={{
+          title: 'Заметки',
+          tabBarIcon: ({ color, size }) => <Ionicons name="document-text-outline" size={size} color={color} />,
+        }}
+      />
       <Tabs.Screen name="calendar" options={{ href: null }} />
     </Tabs>
   );

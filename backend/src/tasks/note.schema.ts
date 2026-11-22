@@ -22,6 +22,9 @@ export class Note {
 
   @Prop({ type: Array, default: [] })
   blocks: Record<string, unknown>[];
+
+  @Prop({ type: String, default: null })
+  listId: string | null;
 }
 
 export const NoteSchema = SchemaFactory.createForClass(Note);

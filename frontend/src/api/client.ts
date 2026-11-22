@@ -109,6 +109,8 @@ export type NoteTextStyle = {
   underline?: boolean;
   size?: 's' | 'm' | 'l' | '12' | '14' | '16' | '18' | '22' | '28' | '36';
   font?: 'sans' | 'serif' | 'times' | 'script' | 'mono';
+  color?: string;
+  fill?: string;
 };
 export type NoteSpan = NoteTextStyle & { text: string };
 export type NoteBlock = {
@@ -128,6 +130,7 @@ export type NoteItem = {
   color: string;
   pinned: boolean;
   blocks: NoteBlock[];
+  listId?: string | null;
   updatedAt: string;
 };
 export type NotePayload = {
@@ -136,6 +139,7 @@ export type NotePayload = {
   color?: string;
   pinned?: boolean;
   blocks?: NoteBlock[];
+  listId?: string | null;
 };
 
 function noteBody(body: NotePayload) {
@@ -317,5 +321,17 @@ export const api = {
   },
   deleteNote(id: string) {
     return request<{ ok: boolean }>(`/notes/${id}`, { method: 'DELETE' });
+  },
+  noteLists() {
+    return request<TaskListItem[]>('/notes/lists');
+  },
+  createNoteList(body: { name: string; color: string }) {
+    return request<TaskListItem>('/notes/lists', { method: 'POST', body: JSON.stringify(body) });
+  },
+  updateNoteList(id: string, body: { name?: string; color?: string }) {
+    return request<TaskListItem>(`/notes/lists/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
+  },
+  deleteNoteList(id: string) {
+    return request<{ ok: boolean }>(`/notes/lists/${id}`, { method: 'DELETE' });
   },
 };

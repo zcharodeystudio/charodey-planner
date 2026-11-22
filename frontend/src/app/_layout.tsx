@@ -2,7 +2,8 @@ import { Href, Stack, usePathname, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef } from 'react';
-import { BackHandler, Platform, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
+import { useAndroidRootBack } from '@/lib/android-back';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ToastHost } from '@/components/toast-host';
@@ -19,23 +20,19 @@ function AndroidBackNavigation() {
   const pathnameRef = useRef(pathname);
   pathnameRef.current = pathname;
 
-  useEffect(() => {
-    if (Platform.OS !== 'android') return;
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      const path = pathnameRef.current;
-      if (path.includes('/login') || path.includes('/register')) {
-        if (router.canGoBack()) router.back();
-        else router.replace('/(auth)/welcome' as Href);
-        return true;
-      }
-      if (router.canGoBack()) {
-        router.back();
-        return true;
-      }
-      return false;
-    });
-    return () => subscription.remove();
-  }, [router]);
+  useAndroidRootBack(() => {
+    const path = pathnameRef.current;
+    if (path.includes('/login') || path.includes('/register')) {
+      if (router.canGoBack()) router.back();
+      else router.replace('/(auth)/welcome' as Href);
+      return true;
+    }
+    if (router.canGoBack()) {
+      router.back();
+      return true;
+    }
+    return false;
+  });
   return null;
 }
 

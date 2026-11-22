@@ -37,18 +37,32 @@ function mountRichEditor(root, post) {
     return 'inherit';
   }
 
+  function knownColor(value) {
+    var hex = String(value || '').toUpperCase();
+    if (hex === '#3A2614' || hex === '#BE185D' || hex === '#DC2626' || hex === '#C2410C' || hex === '#15803D' || hex === '#1D4ED8' || hex === '#7C3AED') return hex;
+    return '';
+  }
+
+  function knownFill(value) {
+    var hex = String(value || '').toUpperCase();
+    if (hex === '#FDE68A' || hex === '#FBCFE8' || hex === '#BBF7D0' || hex === '#BFDBFE' || hex === '#FED7AA' || hex === '#E9D5FF') return hex;
+    return '';
+  }
+
   function styleOf(span) {
     return {
       bold: !!span.bold,
       italic: !!span.italic,
       underline: !!span.underline,
       size: knownSize(span.size),
-      font: knownFont(span.font)
+      font: knownFont(span.font),
+      color: knownColor(span.color),
+      fill: knownFill(span.fill)
     };
   }
 
   function sameStyle(left, right) {
-    return left.bold === right.bold && left.italic === right.italic && left.underline === right.underline && left.size === right.size && left.font === right.font;
+    return left.bold === right.bold && left.italic === right.italic && left.underline === right.underline && left.size === right.size && left.font === right.font && left.color === right.color && left.fill === right.fill;
   }
 
   function plain(spans) {
@@ -63,7 +77,7 @@ function mountRichEditor(root, post) {
       var item = chars[i];
       var last = out[out.length - 1];
       if (last && sameStyle(last, item.style)) last.text += item.ch;
-      else out.push({ text: item.ch, bold: item.style.bold, italic: item.style.italic, underline: item.style.underline, size: item.style.size, font: item.style.font });
+      else out.push({ text: item.ch, bold: item.style.bold, italic: item.style.italic, underline: item.style.underline, size: item.style.size, font: item.style.font, color: item.style.color, fill: item.style.fill });
     }
     return out;
   }
@@ -81,7 +95,10 @@ function mountRichEditor(root, post) {
   function fontCss(style) {
     var px = Number(knownSize(style.size));
     var family = fontFamily(style.font);
-    return 'font-weight:' + (style.bold ? '800' : '500') + ';font-style:' + (style.italic ? 'italic' : 'normal') + ';text-decoration:' + (style.underline ? 'underline' : 'none') + ';font-size:' + px + 'px;line-height:' + Math.round(px * 1.35) + 'px;font-family:' + family + ';';
+    var paint = '';
+    if (style.color) paint += 'color:' + style.color + ';';
+    if (style.fill) paint += 'background-color:' + style.fill + ';border-radius:2px;';
+    return 'font-weight:' + (style.bold ? '800' : '500') + ';font-style:' + (style.italic ? 'italic' : 'normal') + ';text-decoration:' + (style.underline ? 'underline' : 'none') + ';font-size:' + px + 'px;line-height:' + Math.round(px * 1.35) + 'px;font-family:' + family + ';' + paint;
   }
 
   function escapeText(text) {
@@ -91,7 +108,7 @@ function mountRichEditor(root, post) {
   function render(spans) {
     silent += 1;
     var html = '';
-    for (var i = 0; i < spans.length; i += 1) html += '<span style="' + fontCss(spans[i]) + '">' + escapeText(spans[i].text) + '</span>';
+    for (var i = 0; i < spans.length; i += 1) html += '<span data-color="' + (spans[i].color || '') + '" data-fill="' + (spans[i].fill || '') + '" style="' + fontCss(spans[i]) + '">' + escapeText(spans[i].text) + '</span>';
     editor.innerHTML = html;
     editor.setAttribute('data-empty', plain(spans) ? '0' : '1');
     silent -= 1;
@@ -192,6 +209,8 @@ function mountRichEditor(root, post) {
       if (!next.underline) style.underline = false;
       if (next.size !== style.size) style.size = '';
       if (next.font !== style.font) style.font = '';
+      if (next.color !== style.color) style.color = '';
+      if (next.fill !== style.fill) style.fill = '';
     }
     return style;
   }
@@ -206,7 +225,7 @@ function mountRichEditor(root, post) {
       previous = model[i];
       cursor = next;
     }
-    return previous ? styleOf(previous) : { bold: false, italic: false, underline: false, size: 'm', font: 'sans' };
+    return previous ? styleOf(previous) : { bold: false, italic: false, underline: false, size: 'm', font: 'sans', color: '', fill: '' };
   }
 
   function displayStyle() {
@@ -220,7 +239,7 @@ function mountRichEditor(root, post) {
   }
 
   function readDomStyle(node) {
-    var style = { bold: false, italic: false, underline: false, size: 'm', font: 'sans' };
+    var style = { bold: false, italic: false, underline: false, size: 'm', font: 'sans', color: '', fill: '' };
     var current = node;
     while (current && current !== editor) {
       if (current.nodeType === 1) {
@@ -238,6 +257,10 @@ function mountRichEditor(root, post) {
         else if (family.indexOf('times') >= 0) style.font = 'times';
         else if (family.indexOf('georgia') >= 0 || family.indexOf('palatino') >= 0) style.font = 'serif';
         else if (family && family !== 'inherit') style.font = 'sans';
+        var paint = el.getAttribute && el.getAttribute('data-color');
+        var fill = el.getAttribute && el.getAttribute('data-fill');
+        if (paint) style.color = knownColor(paint);
+        if (fill) style.fill = knownFill(fill);
       }
       current = current.parentNode;
     }
@@ -281,10 +304,24 @@ function mountRichEditor(root, post) {
     return true;
   }
 
+  function blank(text) {
+    for (var i = 0; i < text.length; i += 1) if (text.charAt(i) !== '\\n') return false;
+    return true;
+  }
+
   function onInput() {
     if (silent) return;
+    var live = selectionOffsets();
     expanded = null;
     var domText = plain(readDom());
+    if (blank(domText)) {
+      var had = plain(model).length > 0;
+      model = [];
+      editor.setAttribute('data-empty', '1');
+      inputting = false;
+      if (had) publish();
+      return;
+    }
     if (domText.length > MAX) {
       render(model);
       selectOffsets(Math.min(plain(model).length, MAX), Math.min(plain(model).length, MAX));
@@ -305,8 +342,11 @@ function mountRichEditor(root, post) {
     model = applyDiff(model, start, endPrev - start, inserted, style);
     var dom = readDom();
     if (!sameModel(dom, model)) {
+      var place = start + inserted.length;
+      if (live && (live.end > 0 || start === 0)) place = live.end;
+      if (place > plain(model).length) place = plain(model).length;
       render(model);
-      selectOffsets(start + inserted.length, start + inserted.length);
+      selectOffsets(place, place);
     }
     inputting = false;
     publish();
@@ -314,6 +354,12 @@ function mountRichEditor(root, post) {
 
   editor.addEventListener('beforeinput', function (event) {
     inputting = true;
+    if ((event.inputType === 'deleteContentBackward' || event.inputType === 'deleteContentForward') && blank(plain(model))) {
+      event.preventDefault();
+      inputting = false;
+      postMessage({ type: 'remove' });
+      return;
+    }
     if (event.inputType === 'insertParagraph' || event.inputType === 'insertLineBreak') {
       event.preventDefault();
       document.execCommand('insertText', false, '\\n');
@@ -364,6 +410,8 @@ function mountRichEditor(root, post) {
       if (patch.underline !== undefined) next.underline = patch.underline;
       if (patch.size) next.size = knownSize(patch.size);
       if (patch.font) next.font = knownFont(patch.font);
+      if (patch.color !== undefined) next.color = knownColor(patch.color);
+      if (patch.fill !== undefined) next.fill = knownFill(patch.fill);
       chars[i].style = next;
     }
     model = group(chars);
@@ -372,17 +420,30 @@ function mountRichEditor(root, post) {
   }
 
   function init(spans) {
-    model = [];
+    var caret = selectionOffsets();
+    var previousModel = model;
+    var previous = plain(model);
+    var focused = document.activeElement === editor;
+    var next = [];
     var source = spans || [];
     for (var i = 0; i < source.length; i += 1) {
       if (!source[i] || !source[i].text) continue;
-      model.push({ text: String(source[i].text).slice(0, MAX), bold: !!source[i].bold, italic: !!source[i].italic, underline: !!source[i].underline, size: knownSize(source[i].size), font: knownFont(source[i].font) });
+      next.push({ text: String(source[i].text).slice(0, MAX), bold: !!source[i].bold, italic: !!source[i].italic, underline: !!source[i].underline, size: knownSize(source[i].size), font: knownFont(source[i].font), color: knownColor(source[i].color), fill: knownFill(source[i].fill) });
     }
-    if (plain(model).length > MAX) model = applyDiff(model, MAX, plain(model).length - MAX, '', styleAt(0));
-    forced = null;
-    expanded = null;
-    savedOffsets = { start: 0, end: 0 };
+    if (plain(next).length > MAX) next = applyDiff(next, MAX, plain(next).length - MAX, '', styleAt(0));
+    if (focused && sameModel(previousModel, next)) return;
+    model = next;
+    var nextText = plain(model);
+    if (!(focused && previous === nextText)) {
+      forced = null;
+      expanded = null;
+    }
     render(model);
+    if (focused && caret) {
+      var at = Math.min(caret.end, nextText.length);
+      var from = previous === nextText ? Math.min(caret.start, nextText.length) : at;
+      selectOffsets(from, at);
+    } else savedOffsets = { start: 0, end: 0 };
   }
 
   function command(desired) {
@@ -394,8 +455,10 @@ function mountRichEditor(root, post) {
     if (desired.toggle === 'underline') patch.underline = !current.underline;
     if (desired.size && knownSize(desired.size) !== (current.size ? knownSize(current.size) : '')) patch.size = knownSize(desired.size);
     if (desired.font && desired.font !== current.font) patch.font = desired.font;
+    if (desired.color !== undefined && knownColor(desired.color) !== (current.color || '')) patch.color = knownColor(desired.color);
+    if (desired.fill !== undefined && knownFill(desired.fill) !== (current.fill || '')) patch.fill = knownFill(desired.fill);
     editor.focus();
-    if (patch.bold === undefined && patch.italic === undefined && patch.underline === undefined && !patch.size && !patch.font) {
+    if (patch.bold === undefined && patch.italic === undefined && patch.underline === undefined && !patch.size && !patch.font && patch.color === undefined && patch.fill === undefined) {
       selectOffsets(range.start, range.end);
       return;
     }
@@ -405,13 +468,17 @@ function mountRichEditor(root, post) {
         italic: !!current.italic,
         underline: !!current.underline,
         size: current.size ? knownSize(current.size) : '16',
-        font: knownFont(current.font)
+        font: knownFont(current.font),
+        color: knownColor(current.color),
+        fill: knownFill(current.fill)
       };
       if (patch.bold !== undefined) next.bold = patch.bold;
       if (patch.italic !== undefined) next.italic = patch.italic;
       if (patch.underline !== undefined) next.underline = patch.underline;
       if (patch.size) next.size = knownSize(patch.size);
       if (patch.font) next.font = knownFont(patch.font);
+      if (patch.color !== undefined) next.color = knownColor(patch.color);
+      if (patch.fill !== undefined) next.fill = knownFill(patch.fill);
       forced = next;
       selectOffsets(range.start, range.end);
       postMessage({ type: 'caret', style: next });

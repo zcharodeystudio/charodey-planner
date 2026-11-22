@@ -3,9 +3,9 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { api, type NoteBlock, type NoteItem } from '@/api/client';
+import { api, type NoteBlock, type NoteItem, type TaskListItem } from '@/api/client';
 import { RichNote } from '@/components/rich-note';
-import { readNotesCache, writeNotesCache } from '@/lib/planner-cache';
+import { peekNoteListsCache, readNotesCache, writeNoteListsCache, writeNotesCache } from '@/lib/planner-cache';
 import { useAuth } from '@/store/auth-context';
 import { goBack } from '@/components/back-button';
 import { ConfirmModal } from '@/components/confirm-modal';
@@ -18,9 +18,10 @@ import { showToast } from '@/lib/toast';
 import { useTheme } from '@/store/theme-context';
 import { colors, radii, spacing } from '@/theme/theme';
 
-type Draft = { title: string; color: string; pinned: boolean; blocks: NoteBlock[] };
+type Draft = { title: string; color: string; pinned: boolean; blocks: NoteBlock[]; listId: string | null };
 
 const ADDITIONS: { type: NoteBlock['type']; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
+  { type: 'text', label: 'Текст', icon: 'document-text-outline' },
   { type: 'heading', label: 'Заголовок', icon: 'text-outline' },
   { type: 'bullet', label: 'Маркированный список', icon: 'list' },
   { type: 'number', label: 'Нумерованный список', icon: 'list-outline' },
@@ -49,6 +50,12 @@ function preview(blocks: NoteBlock[]) {
     .slice(0, 4000);
 }
 
+function blockHasData(block: NoteBlock) {
+  if (block.type === 'table') return block.columns.some((column) => column.trim()) || block.rows.some((row) => row.some((cell) => cell.trim()));
+  if (block.items.length) return block.items.some((item) => item.text.trim());
+  return Boolean(block.text.trim());
+}
+
 function hasContent(draft: Draft) {
   return Boolean(draft.title.trim() || preview(draft.blocks).trim());
 }
@@ -67,18 +74,18 @@ export default function NoteScreen() {
   const leaving = useRef(false);
   const edited = useRef(false);
   const loadedId = useRef<string | null>(null);
+  const [noteLists, setNoteLists] = useState<TaskListItem[]>(() => (user?.id ? peekNoteListsCache(user.id) ?? [] : []));
 
   const applyNote = (note: NoteItem, force: boolean) => {
     if (!force) return;
-    const loaded = note.blocks?.length
+    const blocks = note.blocks?.length
       ? note.blocks
       : note.body.trim()
         ? [{ id: 'body', type: 'text' as const, text: note.body, items: [], columns: [], rows: [] }]
         : [];
-    const blocks = loaded.some((block) => block.type === 'text') ? loaded : [{ id: 'body', type: 'text' as const, text: '', items: [], columns: [], rows: [] }, ...loaded];
-    const next = { title: note.title, color: note.color, pinned: note.pinned, blocks };
+    const next = { title: note.title, color: note.color, pinned: note.pinned, blocks, listId: note.listId ?? null };
     const current = draftRef.current;
-    if (current && current.title === next.title && current.color === next.color && current.pinned === next.pinned && JSON.stringify(current.blocks) === JSON.stringify(next.blocks)) return;
+    if (current && current.title === next.title && current.color === next.color && current.pinned === next.pinned && current.listId === next.listId && JSON.stringify(current.blocks) === JSON.stringify(next.blocks)) return;
     draftRef.current = next;
     setDraft(next);
   };
@@ -104,13 +111,29 @@ export default function NoteScreen() {
       } catch (error) {
         if (!active || draftRef.current) return;
         showToast(getErrorMessage(error));
-        goBack('/(app)/notes');
+        goBack('/(app)/(tabs)/notes');
       }
     })();
     return () => {
       active = false;
     };
   }, [id, user?.id]);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    let active = true;
+    void api
+      .noteLists()
+      .then((next) => {
+        if (!active) return;
+        setNoteLists(next);
+        void writeNoteListsCache(user.id, next);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [user?.id]);
 
   const saveNow = async (next: Draft) => {
     if (!id) return;
@@ -120,7 +143,7 @@ export default function NoteScreen() {
       if (cached) {
         await writeNotesCache(
           user.id,
-          cached.map((item) => (item.id === id ? { ...item, title: next.title, body: preview(next.blocks), color: next.color, pinned: next.pinned, blocks: next.blocks } : item)),
+          cached.map((item) => (item.id === id ? { ...item, title: next.title, body: preview(next.blocks), color: next.color, pinned: next.pinned, blocks: next.blocks, listId: next.listId } : item)),
         );
       }
     }
@@ -147,7 +170,7 @@ export default function NoteScreen() {
     } catch (error) {
       showToast(getErrorMessage(error));
     }
-    goBack('/(app)/notes');
+    goBack('/(app)/(tabs)/notes');
   };
 
   useAndroidBack(() => {
@@ -170,7 +193,7 @@ export default function NoteScreen() {
     try {
       await api.deleteNote(id);
       showToast('Заметка удалена');
-      goBack('/(app)/notes');
+      goBack('/(app)/(tabs)/notes');
     } catch (error) {
       leaving.current = false;
       showToast(getErrorMessage(error));
@@ -208,12 +231,24 @@ export default function NoteScreen() {
             underlineColorAndroid="transparent"
             style={[styles.title, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null]}
           />
+          {noteLists.length ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.listRow}>
+              <Pressable onPress={() => schedule({ ...draft, listId: null })} style={[styles.listChip, !draft.listId && { backgroundColor: theme.primaryMuted }]}>
+                <Text style={styles.listChipText}>Без списка</Text>
+              </Pressable>
+              {noteLists.map((list) => (
+                <Pressable key={list.id} onPress={() => schedule({ ...draft, listId: list.id })} style={[styles.listChip, { borderColor: list.color }, draft.listId === list.id && { backgroundColor: list.color }]}>
+                  <Text style={styles.listChipText}>{list.name}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          ) : null}
           {draft.blocks.map((block) => (
             <NoteBlockView
               key={block.id}
               block={block}
               focusId={focusId}
-              removable={block.type !== 'text'}
+              removable
               onChange={changeBlock}
               onRemove={() => schedule({ ...draft, blocks: draft.blocks.filter((item) => item.id !== block.id) })}
               onFocus={setFocusId}
@@ -295,6 +330,7 @@ function NoteBlockView({
       <View style={styles.blockRow}>
         <RichNote
           spans={spans}
+          onRemove={onRemove}
           onChange={(next) => onChange({ ...block, text: next.map((span) => span.text).join('').slice(0, 10_000), spans: next, style: undefined })}
         />
       </View>
@@ -306,6 +342,9 @@ function NoteBlockView({
         <TextInput
           value={block.text}
           onChangeText={(text) => onChange({ ...block, text: text.slice(0, 200) })}
+          onKeyPress={(event) => {
+            if (event.nativeEvent.key === 'Backspace' && !block.text) onRemove();
+          }}
           placeholder="Заголовок"
           placeholderTextColor={colors.inkMuted}
           maxLength={200}
@@ -331,6 +370,9 @@ function NoteBlockView({
                     key={`h-${index}`}
                     value={column}
                     onChangeText={(value) => onChange({ ...block, columns: block.columns.map((item, place) => (place === index ? value.slice(0, 80) : item)) })}
+                    onKeyPress={(event) => {
+                      if (event.nativeEvent.key === 'Backspace' && !column && !blockHasData(block)) onRemove();
+                    }}
                     maxLength={80}
                     placeholder="Столбец"
                     placeholderTextColor={colors.inkMuted}
@@ -341,7 +383,16 @@ function NoteBlockView({
               {block.rows.map((row, rowIndex) => (
                 <View key={`r-${rowIndex}`} style={styles.tableRow}>
                   {block.columns.map((_, columnIndex) => (
-                    <TextInput key={`c-${rowIndex}-${columnIndex}`} value={row[columnIndex] ?? ''} maxLength={200} onChangeText={(value) => setCell(rowIndex, columnIndex, value.slice(0, 200))} style={styles.cell} />
+                    <TextInput
+                      key={`c-${rowIndex}-${columnIndex}`}
+                      value={row[columnIndex] ?? ''}
+                      maxLength={200}
+                      onKeyPress={(event) => {
+                        if (event.nativeEvent.key === 'Backspace' && !(row[columnIndex] ?? '') && !blockHasData(block)) onRemove();
+                      }}
+                      onChangeText={(value) => setCell(rowIndex, columnIndex, value.slice(0, 200))}
+                      style={styles.cell}
+                    />
                   ))}
                 </View>
               ))}
@@ -390,11 +441,12 @@ function NoteBlockView({
               value={item.text}
               autoFocus={focusId === item.id}
               onKeyPress={(event) => {
-                if (block.type !== 'todo' || event.nativeEvent.key !== 'Backspace') return;
-                if (!item.done && item.text.length > 0) return;
+                if (event.nativeEvent.key !== 'Backspace' || item.text.length > 0) return;
                 dropping.current = true;
                 (event as { preventDefault?: () => void }).preventDefault?.();
-                dropItem(item.id);
+                const rest = block.items.filter((entry) => entry.id !== item.id);
+                if (!rest.some((entry) => entry.text.trim())) onRemove();
+                else dropItem(item.id);
               }}
               onChangeText={(text) => {
                 if (dropping.current) {
@@ -465,6 +517,9 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   body: { paddingHorizontal: spacing.lg, gap: spacing.sm },
   title: { fontSize: 28, fontWeight: '800', color: colors.ink, paddingVertical: spacing.sm, paddingHorizontal: 0, backgroundColor: 'transparent', borderWidth: 0 },
+  listRow: { gap: spacing.sm, paddingBottom: spacing.sm },
+  listChip: { minHeight: 32, borderRadius: radii.full, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 12, justifyContent: 'center' },
+  listChipText: { fontSize: 13, fontWeight: '700', color: colors.ink },
   styleBar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm },
   styleMark: { fontSize: 16, minWidth: 28, textAlign: 'center' },
   bodyInput: { minHeight: 88, paddingVertical: spacing.sm, color: colors.ink, backgroundColor: 'transparent', textAlignVertical: 'top' },

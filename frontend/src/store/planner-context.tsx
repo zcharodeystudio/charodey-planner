@@ -4,7 +4,7 @@ import { getItem, setItem } from '@/lib/storage';
 
 export type SortMode = 'time' | 'important' | null;
 export type TaskScope = 'all' | 'favorites' | 'overdue' | 'untimed';
-export type TaskLayout = 'list' | 'dates';
+export type TaskLayout = 'list' | 'dates' | 'calendar';
 
 export const SORTS: { id: Exclude<SortMode, null>; label: string }[] = [
   { id: 'time', label: 'По времени' },
@@ -43,7 +43,7 @@ function normalizeRange(value: unknown): ViewRange {
 }
 
 function normalizeLayout(value: unknown, grouped?: boolean): TaskLayout {
-  if (value === 'list' || value === 'dates') return value;
+  if (value === 'list' || value === 'dates' || value === 'calendar') return value;
   return grouped ? 'dates' : 'list';
 }
 
