@@ -19,12 +19,20 @@ type TaskCardProps = {
   onToggleStep?: (stepId: string) => void;
 };
 
+function progressCaption(task: Task) {
+  if (!task.trackProgress || !task.progressTotal) return '';
+  const done = Math.min(9999, task.progressDone || 0);
+  if (task.progressTotal > 99) return String(done);
+  return `${done} из ${task.progressTotal}`;
+}
+
 export function TaskCard({ task, listColor, listName, onOpenList, onPress, onToggle, onFavorite, onImportant, onToggleStep }: TaskCardProps) {
   const theme = useTheme();
   const [open, setOpen] = useState(false);
   const steps = task.steps ?? [];
   const doneSteps = steps.filter((step) => step.done).length;
   const today = todayISO();
+  const progress = progressCaption(task);
   return (
       <Pressable
         onPress={onPress}
@@ -72,6 +80,7 @@ export function TaskCard({ task, listColor, listName, onOpenList, onPress, onTog
             {task.repeat && task.repeat !== 'none' ? (
               <Ionicons name="repeat" size={14} color={colors.textSecondary} />
             ) : null}
+            {progress && <Text style={styles.progress}>{progress}</Text>}
             {task.files?.length ? <Ionicons name="attach" size={14} color={colors.textSecondary} /> : null}
             {steps.length ? (
               <Pressable accessibilityLabel={open ? 'Свернуть шаги' : 'Развернуть шаги'} onPress={() => setOpen((value) => !value)} hitSlop={6} style={styles.stepsToggle}>
@@ -129,6 +138,7 @@ const styles = StyleSheet.create({
   listBadgeText: { fontSize: 11, fontWeight: '800', color: colors.ink },
   due: { fontSize: 12, fontWeight: '700', color: '#C026D3' },
   eventLabel: { fontSize: 12, fontWeight: '700', color: '#7C3AED' },
+  progress: { fontSize: 12, fontWeight: '700', color: colors.inkMuted },
   stepsToggle: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   steps: { gap: 4, marginTop: 4 },
   step: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 28 },

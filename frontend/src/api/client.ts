@@ -67,6 +67,9 @@ export type Task = {
   repeatDays: number[];
   repeatEvery: number;
   repeatUnit: RepeatUnit;
+  trackProgress: boolean;
+  progressDone: number;
+  progressTotal: number;
   steps: TaskStep[];
   files: TaskFile[];
   listId: string | null;
@@ -94,6 +97,9 @@ export type TaskPayload = {
   repeatDays?: number[];
   repeatEvery?: number;
   repeatUnit?: RepeatUnit;
+  trackProgress?: boolean;
+  progressDone?: number;
+  progressTotal?: number;
   steps?: TaskStep[];
   files?: TaskFile[];
   listId?: string | null;

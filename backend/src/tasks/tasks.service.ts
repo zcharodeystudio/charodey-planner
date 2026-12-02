@@ -22,6 +22,9 @@ export type TaskView = {
   repeatDays: number[];
   repeatEvery: number;
   repeatUnit: string;
+  trackProgress: boolean;
+  progressDone: number;
+  progressTotal: number;
   steps: TaskStep[];
   files: TaskFile[];
   listId: string | null;
@@ -154,6 +157,9 @@ export class TasksService {
     if (dto.repeatDays !== undefined) $set.repeatDays = dto.repeatDays;
     if (dto.repeatEvery !== undefined) $set.repeatEvery = dto.repeatEvery;
     if (dto.repeatUnit !== undefined) $set.repeatUnit = dto.repeatUnit;
+    if (dto.trackProgress !== undefined) $set.trackProgress = dto.trackProgress;
+    if (dto.progressDone !== undefined) $set.progressDone = dto.progressDone;
+    if (dto.progressTotal !== undefined) $set.progressTotal = dto.progressTotal;
     if (dto.steps !== undefined) $set.steps = dto.steps.map((step) => ({ ...step, title: step.title.trim() }));
     if (dto.files !== undefined) $set.files = dto.files;
     if (dto.listId !== undefined) $set.listId = dto.listId;
@@ -201,6 +207,9 @@ export class TasksService {
       repeatDays: task.repeatDays ?? [],
       repeatEvery: task.repeatEvery || 1,
       repeatUnit: task.repeatUnit || 'week',
+      trackProgress: Boolean(task.trackProgress),
+      progressDone: task.progressDone ?? 0,
+      progressTotal: task.progressTotal ?? 0,
       steps: task.steps ?? [],
       files: (task.files ?? []).map((file) => ({
         name: file.name,

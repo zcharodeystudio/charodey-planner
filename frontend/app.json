@@ -22,7 +22,7 @@
         "android.permission.POST_NOTIFICATIONS"
       ],
       "adaptiveIcon": {
-        "backgroundColor": "#3B1464",
+        "backgroundColor": "#0A0130",
         "foregroundImage": "./assets/icon.png"
       }
     },
@@ -36,7 +36,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#3B1464",
+          "backgroundColor": "#0A0130",
           "image": "./assets/icon.png",
           "imageWidth": 180,
           "resizeMode": "contain"

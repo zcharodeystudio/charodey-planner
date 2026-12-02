@@ -128,6 +128,22 @@ export class CreateTaskDto {
   repeatUnit?: string;
 
   @IsOptional()
+  @IsBoolean()
+  trackProgress?: boolean;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(9999)
+  progressDone?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(9999)
+  progressTotal?: number;
+
+  @IsOptional()
   @IsArray()
   @ArrayMaxSize(30)
   @ValidateNested({ each: true })

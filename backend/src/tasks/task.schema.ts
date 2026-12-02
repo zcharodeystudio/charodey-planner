@@ -78,6 +78,15 @@ export class Task {
   @Prop({ default: 'week' })
   repeatUnit: string;
 
+  @Prop({ default: false })
+  trackProgress: boolean;
+
+  @Prop({ default: 0 })
+  progressDone: number;
+
+  @Prop({ default: 0 })
+  progressTotal: number;
+
   @Prop({ type: [TaskStepSchema], default: [] })
   steps: TaskStep[];
 

@@ -17,6 +17,9 @@ export async function completeTask(task: Task) {
   const repeat = task.repeat && task.repeat !== 'none' ? task.repeat : null;
   const nextDate = repeat && task.date ? nextRepeatDate(task.date, repeat, task.repeatDays ?? [], task.repeatEvery ?? 1, task.repeatUnit ?? 'week') : null;
   const source = nextDate && task.files?.length ? await api.getTask(task.id) : task;
+  const tracking = Boolean(task.trackProgress);
+  const progressDone = tracking ? Math.min(9999, (task.progressDone || 0) + 1) : 0;
+  const progressTotal = tracking ? Math.min(9999, (task.progressTotal || 1) + (nextDate ? 1 : 0)) : 0;
   const spawned = nextDate && repeat
     ? await api.createTask({
         title: source.title,
@@ -31,6 +34,7 @@ export async function completeTask(task: Task) {
         repeatDays: source.repeatDays,
         repeatEvery: source.repeatEvery,
         repeatUnit: source.repeatUnit,
+        ...(tracking ? { trackProgress: true, progressDone, progressTotal } : {}),
         steps: (source.steps ?? []).map((step, index) => ({ ...step, id: `${Date.now()}-${index}`, done: false })),
         files: source.files?.filter((file) => file.data),
         listId: source.listId,
@@ -44,6 +48,7 @@ export async function completeTask(task: Task) {
     const done = await api.updateTask(task.id, {
       done: true,
       ...(nextDate ? { repeat: 'none' as const, repeatDays: [] } : {}),
+      ...(tracking ? { trackProgress: true, progressDone, progressTotal } : {}),
     });
     await syncTaskReminder(done);
     if (spawned) await syncTaskReminder(spawned);

@@ -52,7 +52,7 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#3B1464',
+    backgroundColor: '#0A0130',
   },
   ring: {
     position: 'absolute',

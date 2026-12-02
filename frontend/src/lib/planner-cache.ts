@@ -35,6 +35,9 @@ export function visibleTask(task: Task) {
     repeatDays: task.repeatDays ?? [],
     repeatEvery: task.repeatEvery || 1,
     repeatUnit: task.repeatUnit ?? 'week',
+    trackProgress: Boolean(task.trackProgress),
+    progressDone: task.progressDone || 0,
+    progressTotal: task.progressTotal || 0,
     listId: task.listId ?? null,
     steps: (task.steps ?? []).map((step) => ({ id: step.id, title: step.title, done: step.done })),
   };

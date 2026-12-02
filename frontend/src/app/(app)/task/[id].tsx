@@ -83,6 +83,8 @@ export default function TaskScreen() {
   const [repeatDays, setRepeatDays] = useState<number[]>([]);
   const [repeatEvery, setRepeatEvery] = useState(1);
   const [repeatUnit, setRepeatUnit] = useState<RepeatUnit>('week');
+  const [trackProgress, setTrackProgress] = useState(false);
+  const [progressTotal, setProgressTotal] = useState(0);
   const [unitOpen, setUnitOpen] = useState(false);
   const [important, setImportant] = useState(false);
   const [favorite, setFavorite] = useState(false);
@@ -118,6 +120,10 @@ export default function TaskScreen() {
     void api.lists().then(setLists).catch(() => undefined);
   }, []);
 
+  const toggleTrack = () => {
+    setTrackProgress((value) => !value);
+  };
+
   const chooseList = (next: TaskListItem | null) => {
     setListOpen(false);
     if ((next?.id ?? null) === listId) return;
@@ -144,6 +150,8 @@ export default function TaskScreen() {
         setRepeatDays(task.repeatDays ?? []);
         setRepeatEvery(task.repeatEvery || 1);
         setRepeatUnit(task.repeatUnit ?? 'week');
+        setTrackProgress(Boolean(task.trackProgress));
+        setProgressTotal(task.progressTotal || 0);
         setSteps(task.steps ?? []);
         setFiles(task.files ?? []);
         setListId(task.listId);
@@ -178,7 +186,7 @@ export default function TaskScreen() {
   }, [id, isNew]);
 
   const snapshot = () =>
-    JSON.stringify({ title, note, date, timeOn, hour, minute, dueDate, reminderOn, remindDate, remindHour, remindMinute, repeat, repeatDays, repeatEvery, repeatUnit, important, favorite, isEvent, steps, files, listId, boardId, statusId, stepText });
+    JSON.stringify({ title, note, date, timeOn, hour, minute, dueDate, reminderOn, remindDate, remindHour, remindMinute, repeat, repeatDays, repeatEvery, repeatUnit, trackProgress, important, favorite, isEvent, steps, files, listId, boardId, statusId, stepText });
 
   useEffect(() => {
     if (loading) return;
@@ -239,6 +247,8 @@ export default function TaskScreen() {
       repeatDays: date ? repeatDays : [],
       repeatEvery: Math.max(1, repeatEvery || 1),
       repeatUnit,
+      trackProgress: Boolean(date && repeat !== 'none' && trackProgress),
+      ...(date && repeat !== 'none' && trackProgress && progressTotal < 1 ? { progressDone: 0, progressTotal: 1 } : {}),
       steps: nextSteps,
       files,
       listId,
@@ -553,6 +563,18 @@ export default function TaskScreen() {
             ) : null}
           </View>
         ) : null}
+        {repeat !== 'none' && (
+          <Pressable
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: trackProgress }}
+            accessibilityLabel="Отслеживать прогресс"
+            onPress={toggleTrack}
+            style={[styles.metaBtn, trackProgress && { borderColor: theme.primary, backgroundColor: theme.primaryMuted }]}
+          >
+            <Ionicons name={trackProgress ? 'checkbox' : 'square-outline'} size={20} color={trackProgress ? theme.primary : colors.textSecondary} />
+            <Text style={[styles.metaText, { color: trackProgress ? theme.primary : colors.text }]}>Отслеживать прогресс</Text>
+          </Pressable>
+        )}
         <View style={styles.block}>
           <Text style={styles.label}>Шаги</Text>
           <TaskSteps steps={steps} maxLength={STEP_MAX} onChange={setSteps} />
