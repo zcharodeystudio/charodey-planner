@@ -1,19 +1,51 @@
 import { createElement, useCallback, useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import type { NoteSpan, NoteTextStyle } from '@/api/client';
 import { richEditorScript } from '@/lib/rich-editor-script';
 import { useTheme } from '@/store/theme-context';
+import { ColorWheel } from '@/components/color-wheel';
 import { colors, spacing } from '@/theme/theme';
 
 type StyleCommand = { toggle?: 'bold' | 'italic' | 'underline'; size?: NoteTextStyle['size']; font?: NoteTextStyle['font']; color?: string; fill?: string };
 
-const TEXT_COLORS = ['', '#3A2614', '#BE185D', '#DC2626', '#C2410C', '#15803D', '#1D4ED8', '#7C3AED'];
-const FILL_COLORS = ['', '#FDE68A', '#FBCFE8', '#BBF7D0', '#BFDBFE', '#FED7AA', '#E9D5FF'];
+interface IRichNoteProps {
+  spans: NoteSpan[];
+  onChange: (spans: NoteSpan[]) => void;
+  onRemove?: () => void;
+  focused?: boolean;
+  focusTick?: number;
+}
+
+const TEXT_COLORS = [
+  { value: '', label: 'Без цвета' },
+  { value: '#3A2614', label: 'Коричневый' },
+  { value: '#BE185D', label: 'Розовый' },
+  { value: '#DC2626', label: 'Красный' },
+  { value: '#C2410C', label: 'Оранжевый' },
+  { value: '#15803D', label: 'Зелёный' },
+  { value: '#1D4ED8', label: 'Синий' },
+  { value: '#7C3AED', label: 'Фиолетовый' },
+];
+const FILL_COLORS = [
+  { value: '', label: 'Без заливки' },
+  { value: '#FDE68A', label: 'Жёлтый' },
+  { value: '#FBCFE8', label: 'Розовый' },
+  { value: '#BBF7D0', label: 'Зелёный' },
+  { value: '#BFDBFE', label: 'Синий' },
+  { value: '#FED7AA', label: 'Оранжевый' },
+  { value: '#E9D5FF', label: 'Фиолетовый' },
+];
+
+function colorName(value: string, fill: boolean) {
+  const found = (fill ? FILL_COLORS : TEXT_COLORS).find((item) => item.value.toUpperCase() === value.toUpperCase());
+  return found?.label || value.toUpperCase();
+}
 
 type EditorApi = {
   init: (spans: NoteSpan[]) => void;
   command: (style: StyleCommand) => void;
+  focus: () => void;
 };
 
 type EditorMessage =
@@ -26,20 +58,19 @@ const editorCss = `
   .rich-editor, #editor {
     width: 100%;
     box-sizing: border-box;
-    min-height: 88px;
+    min-height: 22px;
     outline: none;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     color: #3A2614;
     font-size: 16px;
     line-height: 22px;
-    padding: 8px 0;
+    padding: 0;
     font-family: sans-serif;
     background: transparent;
   }
   .rich-editor[data-empty="1"]:before, #editor[data-empty="1"]:before {
-    content: "Текст";
-    color: #8A6844;
+    content: "";
   }
 `;
 
@@ -55,17 +86,22 @@ var api = mountRichEditor(document.getElementById('editor'), function (message) 
 });
 window.richInit = function (raw) { api.init(JSON.parse(raw)); };
 window.richCommand = function (raw) { api.command(JSON.parse(raw)); };
+window.richFocus = function () { api.focus(); };
+window.richCommand = function (raw) { api.command(JSON.parse(raw)); };
 </script></body></html>`;
 }
-
-const NOTE_SIZES: { id: '12' | '14' | '16' | '18' | '22' | '28' | '36'; label: string }[] = [
+const NOTE_SIZES: { id: '12' | '14' | '16' | '18' | '20' | '22' | '24' | '28' | '32' | '36' | '48'; label: string }[] = [
   { id: '12', label: '12' },
   { id: '14', label: '14' },
   { id: '16', label: '16' },
   { id: '18', label: '18' },
+  { id: '20', label: '20' },
   { id: '22', label: '22' },
+  { id: '24', label: '24' },
   { id: '28', label: '28' },
+  { id: '32', label: '32' },
   { id: '36', label: '36' },
+  { id: '48', label: '48' },
 ];
 const MENU_HEIGHT = 34 * 5;
 
@@ -87,6 +123,7 @@ const NOTE_FONTS: { id: NonNullable<NoteTextStyle['font']>; label: string; famil
 function StyleBar({ style, onChange }: { style: NoteTextStyle; onChange: (style: StyleCommand) => void }) {
   const theme = useTheme();
   const barRef = useRef<HTMLDivElement | null>(null);
+  const [palette, setPalette] = useState<'color' | 'fill' | null>(null);
   const [menu, setMenu] = useState<'size' | 'font' | 'color' | 'fill' | null>(null);
   const color = (active: boolean) => (active ? theme.primaryPressed : colors.textSecondary);
   const currentFont = NOTE_FONTS.find((font) => font.id === style.font);
@@ -126,7 +163,7 @@ function StyleBar({ style, onChange }: { style: NoteTextStyle; onChange: (style:
   };
 
   if (Platform.OS === 'web') {
-    return createElement(
+    const bar = createElement(
       'div',
       {
         ref: (node: HTMLDivElement | null) => {
@@ -135,8 +172,7 @@ function StyleBar({ style, onChange }: { style: NoteTextStyle; onChange: (style:
           node.dataset.bound = '1';
           node.addEventListener('mousedown', (event) => event.preventDefault(), true);
         },
-        onMouseDown: (event: { preventDefault: () => void }) => event.preventDefault(),
-        style: { display: 'flex', flexDirection: 'column', gap: 4 },
+        style: { display: 'flex', flexDirection: 'column', gap: 4, position: 'relative' },
       },
       createElement(
         'div',
@@ -154,7 +190,8 @@ function StyleBar({ style, onChange }: { style: NoteTextStyle; onChange: (style:
               },
               style: {
                 border: 0,
-                background: 'transparent',
+                background: button.active ? '#F8E7B8' : 'transparent',
+                borderRadius: 6,
                 padding: 4,
                 minWidth: 28,
                 cursor: 'pointer',
@@ -251,6 +288,14 @@ function StyleBar({ style, onChange }: { style: NoteTextStyle; onChange: (style:
             flexDirection: 'column',
             overflowX: 'hidden',
             overflowY: menu ? 'auto' : 'hidden',
+            position: 'absolute',
+            top: '100%',
+            left: 0,
+            right: 0,
+            zIndex: 5,
+            background: '#F6E6C4',
+            borderRadius: 12,
+            boxShadow: '0 8px 24px rgba(42, 11, 72, 0.16)',
             maxHeight: menu ? MENU_HEIGHT : 0,
             opacity: menu ? 1 : 0,
             transform: menu ? 'translateY(0)' : 'translateY(-8px)',
@@ -313,47 +358,71 @@ function StyleBar({ style, onChange }: { style: NoteTextStyle; onChange: (style:
             font.label,
           ),
         ),
-        ...(menu === 'color' ? TEXT_COLORS : []).map((value) =>
+        ...(menu === 'color' ? TEXT_COLORS : []).map((item) =>
           createElement(
             'button',
             {
-              key: value || 'none',
+              key: item.value || 'none',
               type: 'button',
-              'aria-label': value ? 'Цвет' : 'Без цвета',
+              'aria-label': item.label,
               onMouseDown: (event: { preventDefault: () => void }) => {
                 event.preventDefault();
-                pickColor(value);
+                pickColor(item.value);
               },
-              style: { border: 0, background: 'transparent', flexShrink: 0, textAlign: 'left', height: 34, padding: '0 4px', cursor: 'pointer', fontSize: 16, fontWeight: 700, color: value || '#3A2614' },
+              style: { border: 0, background: 'transparent', flexShrink: 0, textAlign: 'left', height: 34, padding: '0 4px', cursor: 'pointer', fontSize: 16, fontWeight: 700, color: item.value || '#3A2614' },
             },
-            value ? 'Аа' : 'Без цвета',
+            item.label,
           ),
         ),
-        ...(menu === 'fill' ? FILL_COLORS : []).map((value) =>
+        ...(menu === 'fill' ? FILL_COLORS : []).map((item) =>
           createElement(
             'button',
             {
-              key: value || 'none-fill',
+              key: item.value || 'none-fill',
               type: 'button',
-              'aria-label': value ? 'Заливка' : 'Без заливки',
+              'aria-label': item.label,
               onMouseDown: (event: { preventDefault: () => void }) => {
                 event.preventDefault();
-                pickFill(value);
+                pickFill(item.value);
               },
-              style: { border: 0, background: value || 'transparent', flexShrink: 0, textAlign: 'left', height: 34, padding: '0 4px', cursor: 'pointer', fontSize: 16, fontWeight: 700, color: '#3A2614' },
+              style: { border: 0, background: item.value || 'transparent', flexShrink: 0, textAlign: 'left', height: 34, padding: '0 4px', cursor: 'pointer', fontSize: 16, fontWeight: 700, color: '#3A2614' },
             },
-            value ? 'Аа' : 'Без заливки',
+            item.label,
           ),
         ),
+        ...(menu === 'color' || menu === 'fill'
+          ? [
+              createElement(
+                'button',
+                {
+                  key: 'custom',
+                  type: 'button',
+                  'aria-label': 'Настроить',
+                  onMouseDown: (event: { preventDefault: () => void }) => {
+                    event.preventDefault();
+                    setPalette(menu);
+                  },
+                  style: { border: 0, background: 'transparent', flexShrink: 0, textAlign: 'left', height: 34, padding: '0 4px', cursor: 'pointer', fontSize: 16, fontWeight: 700, color: '#3A2614' },
+                },
+                'Настроить',
+              ),
+            ]
+          : []),
       ),
+    );
+    return (
+      <>
+        {bar}
+        <PaintSheet palette={palette} color={palette === 'fill' ? style.fill || '#FDE68A' : style.color || '#3A2614'} onClose={() => setPalette(null)} onColor={(hex) => (palette === 'fill' ? pickFill(hex) : pickColor(hex))} />
+      </>
     );
   }
 
   return (
-    <View>
+    <View style={styles.host}>
       <View style={styles.bar}>
         {buttons.map((button) => (
-          <Pressable key={button.label} accessibilityLabel={button.label} onPressIn={() => onChange(button.command)} hitSlop={6}>
+          <Pressable key={button.label} accessibilityLabel={button.label} onPressIn={() => onChange(button.command)} hitSlop={6} style={[styles.markBtn, button.active && { backgroundColor: theme.primaryMuted }]}>
             <Text style={[styles.mark, { color: color(button.active), fontStyle: button.fontStyle, textDecorationLine: button.underline ? 'underline' : 'none' }]}>{button.text}</Text>
           </Pressable>
         ))}
@@ -384,18 +453,50 @@ function StyleBar({ style, onChange }: { style: NoteTextStyle; onChange: (style:
                     <Text style={[styles.fontItem, { fontFamily: font.family, color: color(style.font === font.id), fontWeight: style.font === font.id ? '800' : '500' }]}>{font.label}</Text>
                   </Pressable>
                 ))
-              : (menu === 'color' ? TEXT_COLORS : FILL_COLORS).map((value) => (
-                  <Pressable key={value || 'none'} accessibilityLabel={value ? 'Цвет' : 'Без цвета'} onPressIn={() => (menu === 'color' ? pickColor(value) : pickFill(value))} hitSlop={4}>
-                    <Text style={[styles.fontItem, { color: value || colors.ink, backgroundColor: menu === 'fill' ? value || 'transparent' : 'transparent' }]}>{value ? 'Аа' : menu === 'color' ? 'Без цвета' : 'Без заливки'}</Text>
+              : (menu === 'color' ? TEXT_COLORS : FILL_COLORS).map((item) => (
+                  <Pressable key={item.value || 'none'} accessibilityLabel={item.label} onPressIn={() => (menu === 'color' ? pickColor(item.value) : pickFill(item.value))} hitSlop={4}>
+                    <Text style={[styles.fontItem, { color: item.value || colors.ink, backgroundColor: menu === 'fill' ? item.value || 'transparent' : 'transparent' }]}>{item.label}</Text>
                   </Pressable>
                 ))}
+          {menu === 'color' || menu === 'fill' ? (
+            <Pressable accessibilityLabel="Настроить" onPressIn={() => setPalette(menu)} hitSlop={4}>
+              <Text style={styles.fontItem}>Настроить</Text>
+            </Pressable>
+          ) : null}
         </ScrollView>
       ) : null}
+      <PaintSheet palette={palette} color={palette === 'fill' ? style.fill || '#FDE68A' : style.color || '#3A2614'} onClose={() => setPalette(null)} onColor={(hex) => (palette === 'fill' ? pickFill(hex) : pickColor(hex))} />
     </View>
   );
 }
 
-export function RichNote({ spans, onChange, onRemove }: { spans: NoteSpan[]; onChange: (spans: NoteSpan[]) => void; onRemove?: () => void }) {
+type ActiveEditor = { id: object; command: (style: StyleCommand) => void; style: NoteTextStyle };
+let activeEditor: ActiveEditor | null = null;
+const editorListeners = new Set<() => void>();
+
+function publishEditor(next: ActiveEditor | null) {
+  activeEditor = next;
+  editorListeners.forEach((listener) => listener());
+}
+
+export function NoteToolbar() {
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const listener = () => setTick((value) => value + 1);
+    editorListeners.add(listener);
+    return () => {
+      editorListeners.delete(listener);
+    };
+  }, []);
+  const style = activeEditor?.style ?? { size: 'm' as const, font: 'sans' as const };
+  return (
+    <View style={styles.toolbar}>
+      <StyleBar style={style} onChange={(command) => activeEditor?.command(command)} />
+    </View>
+  );
+}
+
+export function RichNote({ spans, onChange, onRemove, focused, focusTick = 0 }: IRichNoteProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const apiRef = useRef<EditorApi | null>(null);
   const webRef = useRef<WebView>(null);
@@ -405,19 +506,22 @@ export function RichNote({ spans, onChange, onRemove }: { spans: NoteSpan[]; onC
   const onChangeRef = useRef(onChange);
   const onRemoveRef = useRef(onRemove);
   const readyRef = useRef(false);
-  const [caret, setCaret] = useState<NoteTextStyle>({ size: 'm', font: 'sans' });
-  const [height, setHeight] = useState(88);
+  const [height, setHeight] = useState(22);
+  const editorId = useRef({});
+  const caretRef = useRef<NoteTextStyle>({ size: 'm', font: 'sans' });
+  const sendStyleRef = useRef<(style: StyleCommand) => void>(() => undefined);
   spansRef.current = spans;
   onChangeRef.current = onChange;
   onRemoveRef.current = onRemove;
 
   const accept = (message: EditorMessage) => {
     if (message.type === 'height') {
-      setHeight(Math.max(88, Math.ceil(message.height)));
+      setHeight(Math.max(22, Math.ceil(message.height)));
       return;
     }
     if (message.type === 'caret') {
-      setCaret(message.style);
+      caretRef.current = message.style;
+      publishEditor({ id: editorId.current, command: (style) => sendStyleRef.current(style), style: message.style });
       return;
     }
     if (message.type === 'remove') {
@@ -435,6 +539,7 @@ export function RichNote({ spans, onChange, onRemove }: { spans: NoteSpan[]; onC
     }
     webRef.current?.injectJavaScript(`window.richCommand && window.richCommand(${JSON.stringify(JSON.stringify(style))}); true;`);
   };
+  sendStyleRef.current = sendStyle;
 
   const sendSpans = (next: NoteSpan[]) => {
     const raw = JSON.stringify(next);
@@ -453,7 +558,12 @@ export function RichNote({ spans, onChange, onRemove }: { spans: NoteSpan[]; onC
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     const documentRef = globalThis.document;
-    if (!documentRef || documentRef.getElementById('rich-editor-style')) return;
+    if (!documentRef) return;
+    const existing = documentRef.getElementById('rich-editor-style');
+    if (existing) {
+      existing.textContent = editorCss;
+      return;
+    }
     const style = documentRef.createElement('style');
     style.id = 'rich-editor-style';
     style.textContent = editorCss;
@@ -480,9 +590,18 @@ export function RichNote({ spans, onChange, onRemove }: { spans: NoteSpan[]; onC
     sendSpans(spans);
   }, [spans]);
 
+  useEffect(() => () => {
+    if (activeEditor?.id === editorId.current) publishEditor(null);
+  }, []);
+
+  useEffect(() => {
+    if (!focused) return;
+    if (Platform.OS === 'web') apiRef.current?.focus();
+    else webRef.current?.injectJavaScript('window.richFocus && window.richFocus(); true;');
+  }, [focused, focusTick]);
+
   return (
     <View style={styles.wrap}>
-      <StyleBar style={caret} onChange={sendStyle} />
       {Platform.OS === 'web' ? (
         createElement('div', {
           ref: attachWeb,
@@ -499,6 +618,7 @@ export function RichNote({ spans, onChange, onRemove }: { spans: NoteSpan[]; onC
             readyRef.current = true;
             serialRef.current = '';
             sendSpans(spansRef.current);
+            if (focused) webRef.current?.injectJavaScript('window.richFocus && window.richFocus(); true;');
           }}
           onMessage={(event) => {
             try {
@@ -515,11 +635,37 @@ export function RichNote({ spans, onChange, onRemove }: { spans: NoteSpan[]; onC
 }
 
 const styles = StyleSheet.create({
+  toolbar: { paddingHorizontal: spacing.lg, zIndex: 4 },
+  host: { position: 'relative', zIndex: 2 },
+  markBtn: { borderRadius: 6, paddingHorizontal: 4, paddingVertical: 2 },
   wrap: { flex: 1, gap: spacing.xs },
-  bar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm },
+  bar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm, zIndex: 2 },
   mark: { fontSize: 16, minWidth: 28, textAlign: 'center' },
-  menuScroll: { maxHeight: MENU_HEIGHT },
   fontItem: { fontSize: 16, height: 34, lineHeight: 34, paddingHorizontal: 4 },
-  editor: { minHeight: 88 },
-  web: { minHeight: 88, backgroundColor: 'transparent' },
+  menuScroll: { position: 'absolute', top: 36, left: 0, right: 0, maxHeight: MENU_HEIGHT, zIndex: 6, backgroundColor: colors.surface, borderRadius: 12, elevation: 6 },
+  editor: { minHeight: 22 },
+  web: { minHeight: 22, backgroundColor: 'transparent' },
+  paintBackdrop: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(42, 11, 72, 0.28)' },
+  paintSheet: { backgroundColor: colors.surface, borderRadius: 16, padding: spacing.lg, gap: spacing.sm, alignItems: 'center' },
+  paintName: { fontSize: 16, fontWeight: '800', color: colors.text },
 });
+
+interface IPaintSheetProps {
+  palette: 'color' | 'fill' | null;
+  color: string;
+  onClose: () => void;
+  onColor: (hex: string) => void;
+}
+
+function PaintSheet({ palette, color, onClose, onColor }: IPaintSheetProps) {
+  return (
+    <Modal visible={palette !== null} transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable style={styles.paintBackdrop} onPress={onClose}>
+        <Pressable style={styles.paintSheet} onPress={() => undefined}>
+          <Text style={styles.paintName}>{colorName(color, palette === 'fill')}</Text>
+          <ColorWheel color={color} onChange={onColor} />
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}

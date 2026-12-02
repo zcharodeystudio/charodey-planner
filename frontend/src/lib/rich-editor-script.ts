@@ -20,7 +20,7 @@ function mountRichEditor(root, post) {
   function knownSize(size) {
     if (size === 's') return '14';
     if (size === 'l') return '22';
-    if (size === '12' || size === '14' || size === '16' || size === '18' || size === '22' || size === '28' || size === '36') return size;
+    if (size === '12' || size === '14' || size === '16' || size === '18' || size === '20' || size === '22' || size === '24' || size === '28' || size === '32' || size === '36' || size === '48') return size;
     return '16';
   }
 
@@ -37,16 +37,17 @@ function mountRichEditor(root, post) {
     return 'inherit';
   }
 
-  function knownColor(value) {
+  function knownPaint(value) {
     var hex = String(value || '').toUpperCase();
-    if (hex === '#3A2614' || hex === '#BE185D' || hex === '#DC2626' || hex === '#C2410C' || hex === '#15803D' || hex === '#1D4ED8' || hex === '#7C3AED') return hex;
-    return '';
+    return /^#[0-9A-F]{6}$/.test(hex) ? hex : '';
+  }
+
+  function knownColor(value) {
+    return knownPaint(value);
   }
 
   function knownFill(value) {
-    var hex = String(value || '').toUpperCase();
-    if (hex === '#FDE68A' || hex === '#FBCFE8' || hex === '#BBF7D0' || hex === '#BFDBFE' || hex === '#FED7AA' || hex === '#E9D5FF') return hex;
-    return '';
+    return knownPaint(value);
   }
 
   function styleOf(span) {
@@ -116,7 +117,7 @@ function mountRichEditor(root, post) {
   }
 
   function reportSize() {
-    postMessage({ type: 'height', height: Math.max(88, editor.scrollHeight) });
+    postMessage({ type: 'height', height: Math.max(22, editor.scrollHeight) });
   }
 
   function textBefore(node) {
@@ -311,10 +312,17 @@ function mountRichEditor(root, post) {
 
   function onInput() {
     if (silent) return;
-    var live = selectionOffsets();
     expanded = null;
     var domText = plain(readDom());
     if (blank(domText)) {
+      if (domText.indexOf('\\n') !== -1) {
+        model = applyDiff([], 0, 0, domText, forced || styleAt(0));
+        render(model);
+        selectOffsets(domText.length, domText.length);
+        inputting = false;
+        publish();
+        return;
+      }
       var had = plain(model).length > 0;
       model = [];
       editor.setAttribute('data-empty', '1');
@@ -343,7 +351,6 @@ function mountRichEditor(root, post) {
     var dom = readDom();
     if (!sameModel(dom, model)) {
       var place = start + inserted.length;
-      if (live && (live.end > 0 || start === 0)) place = live.end;
       if (place > plain(model).length) place = plain(model).length;
       render(model);
       selectOffsets(place, place);
@@ -439,10 +446,12 @@ function mountRichEditor(root, post) {
       expanded = null;
     }
     render(model);
-    if (focused && caret) {
+    if (focused && previous === nextText) {
+      var keep = savedOffsets || { start: 0, end: 0 };
+      selectOffsets(Math.min(keep.start, nextText.length), Math.min(keep.end, nextText.length));
+    } else if (focused && caret) {
       var at = Math.min(caret.end, nextText.length);
-      var from = previous === nextText ? Math.min(caret.start, nextText.length) : at;
-      selectOffsets(from, at);
+      selectOffsets(at, at);
     } else savedOffsets = { start: 0, end: 0 };
   }
 
@@ -488,6 +497,6 @@ function mountRichEditor(root, post) {
     publish();
   }
 
-  return { init: init, command: command, focus: function () { editor.focus(); } };
+  return { init: init, command: command, focus: function () { if (document.activeElement === editor) return; editor.focus(); var len = plain(model).length; selectOffsets(len, len); } };
 }
 `;

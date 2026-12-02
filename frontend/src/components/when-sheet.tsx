@@ -103,8 +103,14 @@ export function WhenSheet({
                 onNext={() => setDraftDate(shiftMonth(draftDate, 1))}
               />
               <View style={styles.actions}>
-                <Pressable onPress={onClose} style={styles.action}>
-                  <Text style={styles.actionText}>Отмена</Text>
+                <Pressable
+                  onPress={() => {
+                    onClear?.();
+                    onClose();
+                  }}
+                  style={styles.action}
+                >
+                  <Text style={styles.actionText}>Без даты</Text>
                 </Pressable>
                 <Pressable
                   onPress={() => {
@@ -116,11 +122,6 @@ export function WhenSheet({
                   <Text style={[styles.actionText, { color: theme.onPrimary }]}>Сохранить</Text>
                 </Pressable>
               </View>
-              {onClear ? (
-                <Pressable onPress={onClear}>
-                  <Text style={[styles.clear, { color: theme.primary }]}>Убрать дату</Text>
-                </Pressable>
-              ) : null}
             </>
           ) : (
             <>

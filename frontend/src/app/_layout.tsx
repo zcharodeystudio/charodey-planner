@@ -6,6 +6,7 @@ import { StyleSheet } from 'react-native';
 import { useAndroidRootBack } from '@/lib/android-back';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { LeaveOverlay, goBack } from '@/components/back-button';
 import { ToastHost } from '@/components/toast-host';
 import { configureNotifications } from '@/lib/notifications';
 import { colors } from '@/theme/theme';
@@ -28,7 +29,7 @@ function AndroidBackNavigation() {
       return true;
     }
     if (router.canGoBack()) {
-      router.back();
+      goBack();
       return true;
     }
     return false;
@@ -62,6 +63,7 @@ export default function RootLayout() {
               <Stack.Screen name="(auth)" />
               <Stack.Screen name="(app)" />
             </Stack>
+            <LeaveOverlay />
             <ToastHost />
           </SplashGate>
         </AuthProvider>

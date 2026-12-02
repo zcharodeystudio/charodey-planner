@@ -25,6 +25,9 @@ export class Note {
 
   @Prop({ type: String, default: null })
   listId: string | null;
+
+  @Prop({ type: [String], default: [] })
+  listIds: string[];
 }
 
 export const NoteSchema = SchemaFactory.createForClass(Note);

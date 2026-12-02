@@ -77,7 +77,7 @@ export type Task = {
   updatedAt: string;
 };
 
-export type TaskListItem = { id: string; name: string; color: string };
+export type TaskListItem = { id: string; name: string; color: string; position?: number };
 
 export type TaskPayload = {
   title?: string;
@@ -107,7 +107,7 @@ export type NoteTextStyle = {
   bold?: boolean;
   italic?: boolean;
   underline?: boolean;
-  size?: 's' | 'm' | 'l' | '12' | '14' | '16' | '18' | '22' | '28' | '36';
+  size?: 's' | 'm' | 'l' | '12' | '14' | '16' | '18' | '20' | '22' | '24' | '28' | '32' | '36' | '48';
   font?: 'sans' | 'serif' | 'times' | 'script' | 'mono';
   color?: string;
   fill?: string;
@@ -131,6 +131,7 @@ export type NoteItem = {
   pinned: boolean;
   blocks: NoteBlock[];
   listId?: string | null;
+  listIds?: string[];
   updatedAt: string;
 };
 export type NotePayload = {
@@ -140,6 +141,7 @@ export type NotePayload = {
   pinned?: boolean;
   blocks?: NoteBlock[];
   listId?: string | null;
+  listIds?: string[];
 };
 
 function noteBody(body: NotePayload) {
@@ -265,6 +267,18 @@ export const api = {
   profile() {
     return request<User>('/auth/profile');
   },
+  async updateProfile(body: { name: string }) {
+    const user = await request<User>('/auth/profile', { method: 'PATCH', body: JSON.stringify(body) });
+    await setItem(USER, JSON.stringify(user));
+    return user;
+  },
+  changePassword(body: { currentPassword: string; nextPassword: string }) {
+    return request<{ ok: boolean }>('/auth/password', { method: 'POST', body: JSON.stringify(body) });
+  },
+  async deleteAccount(password: string) {
+    await request('/auth/account/delete', { method: 'POST', body: JSON.stringify({ password }) });
+    await clearSession();
+  },
   listTasks(date: string) {
     return request<Task[]>(`/tasks?date=${date}`);
   },
@@ -301,7 +315,7 @@ export const api = {
   createList(body: { name: string; color: string }) {
     return request<TaskListItem>('/lists', { method: 'POST', body: JSON.stringify(body) });
   },
-  updateList(id: string, body: { name?: string; color?: string }) {
+  updateList(id: string, body: { name?: string; color?: string; position?: number }) {
     return request<TaskListItem>(`/lists/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
   },
   deleteList(id: string) {
@@ -328,7 +342,7 @@ export const api = {
   createNoteList(body: { name: string; color: string }) {
     return request<TaskListItem>('/notes/lists', { method: 'POST', body: JSON.stringify(body) });
   },
-  updateNoteList(id: string, body: { name?: string; color?: string }) {
+  updateNoteList(id: string, body: { name?: string; color?: string; position?: number }) {
     return request<TaskListItem>(`/notes/lists/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
   },
   deleteNoteList(id: string) {

@@ -25,10 +25,7 @@ export function ConfirmModal({
         <Pressable style={styles.card} onPress={() => undefined}>
           <Text style={styles.title}>{title}</Text>
           <Text style={styles.message}>{message}</Text>
-          <View style={styles.actions}>
-            <Button title="Отмена" variant="secondary" onPress={onClose} />
-            <Button title={confirmTitle} variant="danger" onPress={onConfirm} />
-          </View>
+          <Button title={confirmTitle} variant="danger" onPress={onConfirm} />
         </Pressable>
       </Pressable>
     </Modal>
@@ -62,8 +59,5 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 21,
     color: colors.inkMuted,
-  },
-  actions: {
-    gap: spacing.sm,
   },
 });

@@ -35,20 +35,25 @@ export class NotesService {
       color: dto.color ?? DEFAULT_COLOR,
       pinned: dto.pinned ?? false,
       blocks: parseBlocks(dto.blocksJson),
-      listId: dto.listId || null,
+      listId: dto.listId || dto.listIds?.[0] || null,
+      listIds: (dto.listIds ?? []).slice(0, 20),
     });
     return this.toView(note);
   }
 
   async update(userId: string, id: string, dto: UpdateNoteDto) {
     this.assertId(id);
-    const $set: Record<string, string | boolean | null | Record<string, unknown>[]> = {};
+    const $set: Record<string, string | boolean | null | string[] | Record<string, unknown>[]> = {};
     if (dto.title !== undefined) $set.title = dto.title.trim();
     if (dto.body !== undefined) $set.body = dto.body;
     if (dto.color !== undefined) $set.color = dto.color;
     if (dto.pinned !== undefined) $set.pinned = dto.pinned;
     if (dto.blocksJson !== undefined) $set.blocks = parseBlocks(dto.blocksJson);
-    if (dto.listId !== undefined) $set.listId = dto.listId || null;
+    if (dto.listIds !== undefined) {
+      const listIds = dto.listIds.slice(0, 20);
+      $set.listIds = listIds;
+      $set.listId = listIds[0] ?? null;
+    } else if (dto.listId !== undefined) $set.listId = dto.listId || null;
     const note = await this.noteModel.findOneAndUpdate({ _id: id, userId }, { $set }, { new: true }).exec();
     if (!note) throw new NotFoundException('Заметка не найдена');
     return this.toView(note);
@@ -62,23 +67,25 @@ export class NotesService {
   }
 
   async lists(userId: string) {
-    const lists = await this.listModel.find({ userId }).sort({ createdAt: 1 }).exec();
-    return lists.map((list) => ({ id: list.id, name: list.name, color: list.color }));
+    const lists = await this.listModel.find({ userId }).sort({ position: 1, createdAt: 1 }).exec();
+    return lists.map((list) => ({ id: list.id, name: list.name, color: list.color, position: list.position ?? 0 }));
   }
 
   async createList(userId: string, dto: CreateListDto) {
-    const list = await this.listModel.create({ userId, name: dto.name.trim(), color: dto.color });
-    return { id: list.id, name: list.name, color: list.color };
+    const count = await this.listModel.countDocuments({ userId }).exec();
+    const list = await this.listModel.create({ userId, name: dto.name.trim(), color: dto.color, position: count });
+    return { id: list.id, name: list.name, color: list.color, position: list.position ?? 0 };
   }
 
   async updateList(userId: string, id: string, dto: UpdateListDto) {
     this.assertId(id);
-    const $set: Record<string, string> = {};
+    const $set: Record<string, string | number> = {};
     if (dto.name !== undefined) $set.name = dto.name.trim();
     if (dto.color !== undefined) $set.color = dto.color;
+    if (dto.position !== undefined) $set.position = dto.position;
     const list = await this.listModel.findOneAndUpdate({ _id: id, userId }, { $set }, { new: true }).exec();
     if (!list) throw new NotFoundException('Список не найден');
-    return { id: list.id, name: list.name, color: list.color };
+    return { id: list.id, name: list.name, color: list.color, position: list.position ?? 0 };
   }
 
   async removeList(userId: string, id: string) {
@@ -86,6 +93,7 @@ export class NotesService {
     const list = await this.listModel.findOneAndDelete({ _id: id, userId }).exec();
     if (!list) throw new NotFoundException('Список не найден');
     await this.noteModel.updateMany({ userId, listId: id }, { $set: { listId: null } }).exec();
+    await this.noteModel.updateMany({ userId, listIds: id }, { $pull: { listIds: id } }).exec();
     return { ok: true };
   }
 
@@ -102,6 +110,7 @@ export class NotesService {
       pinned: note.pinned,
       blocks: Array.isArray(note.blocks) ? note.blocks : [],
       listId: note.listId ?? null,
+      listIds: note.listIds?.length ? note.listIds : note.listId ? [note.listId] : [],
       updatedAt: note.updatedAt?.toISOString() ?? new Date().toISOString(),
     };
   }
@@ -113,14 +122,15 @@ const FILL_COLORS = new Set(['#FDE68A', '#FBCFE8', '#BBF7D0', '#BFDBFE', '#FED7A
 function knownPaint(value: unknown, allowed: Set<string>) {
   if (typeof value !== 'string') return undefined;
   const hex = value.toUpperCase();
-  return allowed.has(hex) ? hex : undefined;
+  if (allowed.has(hex) || /^#[0-9A-F]{6}$/.test(hex)) return hex;
+  return undefined;
 }
 
 function parseStyle(value: unknown) {
   if (!value || typeof value !== 'object') return undefined;
   const source = value as Record<string, unknown>;
-  const size: '12' | '14' | '16' | '18' | '22' | '28' | '36' | undefined =
-    source.size === 's' || source.size === '14' ? '14' : source.size === 'l' || source.size === '22' ? '22' : source.size === '12' ? '12' : source.size === '18' ? '18' : source.size === '28' ? '28' : source.size === '36' ? '36' : source.size === 'm' || source.size === '16' ? '16' : undefined;
+  const size: '12' | '14' | '16' | '18' | '20' | '22' | '24' | '28' | '32' | '36' | '48' | undefined =
+    source.size === 's' || source.size === '14' ? '14' : source.size === 'l' || source.size === '22' ? '22' : source.size === '12' ? '12' : source.size === '18' ? '18' : source.size === '20' ? '20' : source.size === '24' ? '24' : source.size === '28' ? '28' : source.size === '32' ? '32' : source.size === '36' ? '36' : source.size === '48' ? '48' : source.size === 'm' || source.size === '16' ? '16' : undefined;
   const font: 'sans' | 'serif' | 'times' | 'script' | 'mono' | undefined =
     source.font === 'sans' || source.font === 'serif' || source.font === 'times' || source.font === 'script' || source.font === 'mono' ? source.font : undefined;
   const color = knownPaint(source.color, TEXT_COLORS);
@@ -140,7 +150,7 @@ function parseStyle(value: unknown) {
 
 function parseSpans(value: unknown) {
   if (!Array.isArray(value)) return [];
-  const spans: { text: string; bold?: boolean; italic?: boolean; underline?: boolean; size?: '12' | '14' | '16' | '18' | '22' | '28' | '36'; font?: 'sans' | 'serif' | 'times' | 'script' | 'mono'; color?: string; fill?: string }[] = [];
+  const spans: { text: string; bold?: boolean; italic?: boolean; underline?: boolean; size?: '12' | '14' | '16' | '18' | '20' | '22' | '24' | '28' | '32' | '36' | '48'; font?: 'sans' | 'serif' | 'times' | 'script' | 'mono'; color?: string; fill?: string }[] = [];
   let total = 0;
   for (const item of value) {
     if (!item || typeof item !== 'object') continue;

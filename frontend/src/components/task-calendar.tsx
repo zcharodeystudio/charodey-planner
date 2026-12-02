@@ -13,6 +13,7 @@ export function TaskCalendar({
   onMode,
   onAnchor,
   onOpen,
+  onOpenDay,
 }: {
   tasks: Task[];
   anchor: string;
@@ -20,6 +21,7 @@ export function TaskCalendar({
   onMode: (mode: 'week' | 'month') => void;
   onAnchor: (day: string) => void;
   onOpen: (task: Task) => void;
+  onOpenDay?: (day: string) => void;
 }) {
   const theme = useTheme();
   const today = todayISO();
@@ -51,11 +53,12 @@ export function TaskCalendar({
         <View style={styles.week}>
           {days.map((day, index) => (
             <View key={day} style={[styles.column, day === today && { borderColor: theme.primary }]}>
-              <Text style={[styles.dayName, day === today && { color: theme.primaryPressed }]}>{WEEKDAYS[index]}</Text>
-              <Text style={[styles.dayNum, day === today && { color: theme.primaryPressed }]}>{Number(day.slice(8))}</Text>
+              <Pressable onPress={() => onOpenDay?.(day)}>
+                <Text style={[styles.dayName, day === today && { color: theme.primaryPressed }]}>{WEEKDAYS[index]}</Text>
+                <Text style={[styles.dayNum, day === today && { color: theme.primaryPressed }]}>{Number(day.slice(8))}</Text>
+              </Pressable>
               {onDay(day).map((task) => (
-                <Pressable key={task.id} onPress={() => onOpen(task)} style={[styles.chip, { backgroundColor: task.done ? colors.border : theme.primaryMuted }]}>
-                  {task.time ? <Text style={styles.time}>{task.time}</Text> : null}
+                <Pressable key={task.id} onPress={() => onOpen(task)} style={[styles.chip, { backgroundColor: theme.primaryMuted }]}>
                   <Text style={[styles.chipText, task.done && styles.done]} numberOfLines={3}>
                     {task.title}
                   </Text>
@@ -75,10 +78,10 @@ export function TaskCalendar({
           </View>
           <View style={styles.grid}>
             {cells.map((day, index) => (
-              <Pressable key={`${day ?? 'empty'}-${index}`} disabled={!day} onPress={() => day && onAnchor(day)} style={styles.cell}>
+              <Pressable key={`${day ?? 'empty'}-${index}`} disabled={!day} onPress={() => day && (onOpenDay ? onOpenDay(day) : onAnchor(day))} style={styles.cell}>
                 {day ? (
                   <>
-                    <Text style={[styles.cellNum, day === today && { color: theme.primaryPressed }, day === anchor && styles.anchor]}>{Number(day.slice(8))}</Text>
+                    <Text style={[styles.cellNum, day === today && { color: theme.primaryPressed }]}>{Number(day.slice(8))}</Text>
                     {onDay(day)
                       .slice(0, 2)
                       .map((task) => (

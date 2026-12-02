@@ -1,4 +1,4 @@
-import { IsBoolean, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
 
 export class CreateNoteDto {
   @IsOptional()
@@ -29,6 +29,13 @@ export class CreateNoteDto {
   @IsString()
   @MaxLength(24)
   listId?: string | null;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsString({ each: true })
+  @MaxLength(24, { each: true })
+  listIds?: string[];
 }
 
 export class UpdateNoteDto {
@@ -60,4 +67,11 @@ export class UpdateNoteDto {
   @IsString()
   @MaxLength(24)
   listId?: string | null;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsString({ each: true })
+  @MaxLength(24, { each: true })
+  listIds?: string[];
 }

@@ -6,6 +6,7 @@ import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, Tex
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, type TaskFile, type TaskListItem, type TaskStep } from '@/api/client';
+import { endLeave, holdLeave, leaveTo } from '@/components/back-button';
 import { TaskSteps } from '@/components/task-steps';
 import { ErrorBanner } from '@/components/ui/error-banner';
 import { WhenSheet } from '@/components/when-sheet';
@@ -188,12 +189,14 @@ export default function TaskScreen() {
 
   const leave = (action?: unknown) => {
     skipSave.current = true;
-    if (router.canGoBack()) {
-      if (action) navigation.dispatch(action as never);
-      else router.back();
-      return;
-    }
-    router.replace('/(app)/(tabs)/today' as Href);
+    leaveTo(() => {
+      if (router.canGoBack()) {
+        if (action) navigation.dispatch(action as never);
+        else router.back();
+        return;
+      }
+      router.replace('/(app)/(tabs)/today' as Href);
+    });
   };
 
   closeRef.current = async (action?: unknown) => {
@@ -251,6 +254,7 @@ export default function TaskScreen() {
     setGeneralError(undefined);
     savingRef.current = true;
     setSaving(true);
+    holdLeave();
     try {
       const saved = isNew ? await api.createTask(parsed.data) : await api.updateTask(id, parsed.data);
       adoptSavedTask(saved);
@@ -266,6 +270,7 @@ export default function TaskScreen() {
       }
       leave(action);
     } catch (error) {
+      endLeave();
       setGeneralError(getErrorMessage(error));
     } finally {
       savingRef.current = false;
@@ -320,13 +325,14 @@ export default function TaskScreen() {
   const remove = async () => {
     skipSave.current = true;
     setRemoving(true);
+    holdLeave();
     try {
       await api.deleteTask(id);
       await cancelTaskReminder(id);
       showToast('Задача удалена');
-      if (router.canGoBack()) router.back();
-      else router.replace('/(app)/(tabs)/today' as Href);
+      leave();
     } catch (error) {
+      endLeave();
       skipSave.current = false;
       setRemoving(false);
       showToast(getErrorMessage(error));
@@ -736,7 +742,7 @@ export default function TaskScreen() {
                 </Pressable>
               ))}
             </OptionScroller>
-            {lists.length === 0 ? <Text style={styles.hint}>Списков пока нет. Создайте их в профиле.</Text> : null}
+            {lists.length === 0 ? <Text style={styles.hint}>Списков пока нет. Создайте их кнопкой списков на экране задач.</Text> : null}
           </Pressable>
         </Pressable>
       </Modal>

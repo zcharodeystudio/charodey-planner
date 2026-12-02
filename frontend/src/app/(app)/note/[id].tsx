@@ -1,13 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router, useLocalSearchParams } from 'expo-router';
+import { Href, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, type NoteBlock, type NoteItem, type TaskListItem } from '@/api/client';
-import { RichNote } from '@/components/rich-note';
+import { NoteToolbar, RichNote } from '@/components/rich-note';
 import { peekNoteListsCache, readNotesCache, writeNoteListsCache, writeNotesCache } from '@/lib/planner-cache';
 import { useAuth } from '@/store/auth-context';
-import { goBack } from '@/components/back-button';
+import { goBack, holdLeave } from '@/components/back-button';
 import { ConfirmModal } from '@/components/confirm-modal';
 import { PageSkeleton } from '@/components/ui/skeleton';
 import { Screen } from '@/components/ui/screen';
@@ -18,7 +18,7 @@ import { showToast } from '@/lib/toast';
 import { useTheme } from '@/store/theme-context';
 import { colors, radii, spacing } from '@/theme/theme';
 
-type Draft = { title: string; color: string; pinned: boolean; blocks: NoteBlock[]; listId: string | null };
+type Draft = { title: string; color: string; pinned: boolean; blocks: NoteBlock[]; listId: string | null; listIds: string[] };
 
 const ADDITIONS: { type: NoteBlock['type']; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { type: 'text', label: 'Текст', icon: 'document-text-outline' },
@@ -75,6 +75,15 @@ export default function NoteScreen() {
   const edited = useRef(false);
   const loadedId = useRef<string | null>(null);
   const [noteLists, setNoteLists] = useState<TaskListItem[]>(() => (user?.id ? peekNoteListsCache(user.id) ?? [] : []));
+  const [listsOpen, setListsOpen] = useState(false);
+  const [backing, setBacking] = useState(false);
+  const [focusTick, setFocusTick] = useState(0);
+  const titleRef = useRef<TextInput>(null);
+  const rejectTitle = useRef(false);
+  const pulled = useRef(false);
+  const armTitle = () => {
+    rejectTitle.current = true;
+  };
 
   const applyNote = (note: NoteItem, force: boolean) => {
     if (!force) return;
@@ -83,9 +92,10 @@ export default function NoteScreen() {
       : note.body.trim()
         ? [{ id: 'body', type: 'text' as const, text: note.body, items: [], columns: [], rows: [] }]
         : [];
-    const next = { title: note.title, color: note.color, pinned: note.pinned, blocks, listId: note.listId ?? null };
+    const listIds = note.listIds?.length ? note.listIds : note.listId ? [note.listId] : [];
+    const next = { title: note.title, color: note.color, pinned: note.pinned, blocks, listId: listIds[0] ?? null, listIds };
     const current = draftRef.current;
-    if (current && current.title === next.title && current.color === next.color && current.pinned === next.pinned && current.listId === next.listId && JSON.stringify(current.blocks) === JSON.stringify(next.blocks)) return;
+    if (current && current.title === next.title && current.color === next.color && current.pinned === next.pinned && current.listId === next.listId && JSON.stringify(current.listIds) === JSON.stringify(next.listIds) && JSON.stringify(current.blocks) === JSON.stringify(next.blocks)) return;
     draftRef.current = next;
     setDraft(next);
   };
@@ -143,7 +153,7 @@ export default function NoteScreen() {
       if (cached) {
         await writeNotesCache(
           user.id,
-          cached.map((item) => (item.id === id ? { ...item, title: next.title, body: preview(next.blocks), color: next.color, pinned: next.pinned, blocks: next.blocks, listId: next.listId } : item)),
+          cached.map((item) => (item.id === id ? { ...item, title: next.title, body: preview(next.blocks), color: next.color, pinned: next.pinned, blocks: next.blocks, listId: next.listId, listIds: next.listIds } : item)),
         );
       }
     }
@@ -162,6 +172,8 @@ export default function NoteScreen() {
   const leave = async () => {
     if (leaving.current || !id) return;
     leaving.current = true;
+    setBacking(true);
+    holdLeave();
     if (timer.current) clearTimeout(timer.current);
     const next = draftRef.current;
     try {
@@ -180,6 +192,10 @@ export default function NoteScreen() {
     }
     if (confirm) {
       setConfirm(false);
+      return true;
+    }
+    if (listsOpen) {
+      setListsOpen(false);
       return true;
     }
     void leave();
@@ -203,65 +219,81 @@ export default function NoteScreen() {
   if (!draft) return <PageSkeleton />;
 
   const changeBlock = (next: NoteBlock) => schedule({ ...draft, blocks: draft.blocks.map((block) => (block.id === next.id ? next : block)) });
+  const removeBlock = (blockId: string) => {
+    const index = draft.blocks.findIndex((block) => block.id === blockId);
+    const previous = index > 0 ? draft.blocks[index - 1] : null;
+    armTitle();
+    schedule({ ...draft, blocks: draft.blocks.filter((block) => block.id !== blockId) });
+    setFocusId(previous?.id ?? null);
+  };
 
   return (
     <Screen>
       <View style={[styles.page, { backgroundColor: draft.color }]}>
         <View style={styles.top}>
-          <Pressable accessibilityLabel="Назад" onPress={() => void leave()} hitSlop={12} style={styles.back}>
+          <Pressable accessibilityLabel="Назад" disabled={backing} onPress={() => void leave()} hitSlop={12} style={styles.back}>
             <Ionicons name="chevron-back" size={26} color={colors.text} />
             <Text style={styles.backText}>Заметки</Text>
           </Pressable>
           <View style={styles.actions}>
-            <Pressable accessibilityLabel={draft.pinned ? 'Открепить' : 'Закрепить'} hitSlop={8} onPress={() => schedule({ ...draft, pinned: !draft.pinned })}>
+            <Pressable accessibilityLabel="Списки" hitSlop={8} onPress={() => setListsOpen(true)}>
+              <Ionicons name="list-outline" size={22} color={colors.ink} />
+            </Pressable>
+            <Pressable accessibilityLabel={draft.pinned ? 'Открепить' : 'Закрепить'} disabled={backing} hitSlop={8} onPress={() => schedule({ ...draft, pinned: !draft.pinned })}>
               <Ionicons name={draft.pinned ? 'pin' : 'pin-outline'} size={22} color={colors.ink} />
             </Pressable>
-            <Pressable accessibilityLabel="Удалить" hitSlop={8} onPress={() => setConfirm(true)}>
+            <Pressable accessibilityLabel="Удалить" disabled={backing} hitSlop={8} onPress={() => setConfirm(true)}>
               <Ionicons name="trash-outline" size={22} color={colors.ink} />
             </Pressable>
           </View>
         </View>
+        <TextInput
+          ref={titleRef}
+          value={draft.title}
+          onPressIn={() => {
+            rejectTitle.current = false;
+            setFocusId(null);
+          }}
+          onFocus={() => {
+            if (!rejectTitle.current) return;
+            titleRef.current?.blur();
+            if (pulled.current) return;
+            pulled.current = true;
+            setFocusTick((value) => value + 1);
+            setTimeout(() => {
+              pulled.current = false;
+            }, 300);
+          }}
+          onChangeText={(title) => schedule({ ...draft, title: title.slice(0, 200) })}
+          placeholder="Заголовок"
+          placeholderTextColor={colors.inkMuted}
+          maxLength={200}
+          underlineColorAndroid="transparent"
+          style={[styles.title, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null]}
+        />
+        <View style={styles.colors}>
+          {NOTE_COLORS.map((color) => (
+            <Pressable key={color} accessibilityLabel="Цвет заметки" onPress={() => schedule({ ...draft, color })} style={[styles.color, { backgroundColor: color }, draft.color === color && styles.colorOn]} />
+          ))}
+        </View>
+        <NoteToolbar />
         <ScrollView contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 72 }]} keyboardShouldPersistTaps="handled">
-          <TextInput
-            value={draft.title}
-            onChangeText={(title) => schedule({ ...draft, title: title.slice(0, 200) })}
-            placeholder="Заголовок"
-            placeholderTextColor={colors.inkMuted}
-            maxLength={200}
-            underlineColorAndroid="transparent"
-            style={[styles.title, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null]}
-          />
-          {noteLists.length ? (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.listRow}>
-              <Pressable onPress={() => schedule({ ...draft, listId: null })} style={[styles.listChip, !draft.listId && { backgroundColor: theme.primaryMuted }]}>
-                <Text style={styles.listChipText}>Без списка</Text>
-              </Pressable>
-              {noteLists.map((list) => (
-                <Pressable key={list.id} onPress={() => schedule({ ...draft, listId: list.id })} style={[styles.listChip, { borderColor: list.color }, draft.listId === list.id && { backgroundColor: list.color }]}>
-                  <Text style={styles.listChipText}>{list.name}</Text>
-                </Pressable>
-              ))}
-            </ScrollView>
-          ) : null}
           {draft.blocks.map((block) => (
             <NoteBlockView
               key={block.id}
               block={block}
               focusId={focusId}
+              focusTick={focusTick}
               removable
               onChange={changeBlock}
-              onRemove={() => schedule({ ...draft, blocks: draft.blocks.filter((item) => item.id !== block.id) })}
+              onRemove={() => removeBlock(block.id)}
+              onArm={armTitle}
               onFocus={setFocusId}
             />
           ))}
-          <Pressable accessibilityLabel="Добавить блок" onPress={() => setMenu(true)} style={styles.add}>
+          <Pressable accessibilityLabel="Добавить блок" disabled={backing} onPress={() => setMenu(true)} style={styles.add}>
             <Ionicons name="add" size={22} color={theme.primary} />
           </Pressable>
-          <View style={styles.colors}>
-            {NOTE_COLORS.map((color) => (
-              <Pressable key={color} accessibilityLabel="Цвет" onPress={() => schedule({ ...draft, color })} style={[styles.color, { backgroundColor: color }, draft.color === color && styles.colorOn]} />
-            ))}
-          </View>
         </ScrollView>
       </View>
       <Modal visible={menu} transparent animationType="fade" onRequestClose={() => setMenu(false)}>
@@ -273,7 +305,11 @@ export default function NoteScreen() {
                 key={item.type}
                 style={styles.option}
                 onPress={() => {
-                  schedule({ ...draft, blocks: [...draft.blocks, emptyBlock(item.type)] });
+                  const created = emptyBlock(item.type);
+                  const target = created.type === 'bullet' || created.type === 'number' || created.type === 'todo' ? created.items[0]?.id ?? null : created.type === 'divider' ? null : created.id;
+                  armTitle();
+                  setFocusId(target);
+                  schedule({ ...draft, blocks: [...draft.blocks, created] });
                   setMenu(false);
                 }}
               >
@@ -281,6 +317,36 @@ export default function NoteScreen() {
                 <Text style={styles.optionText}>{item.label}</Text>
               </Pressable>
             ))}
+          </Pressable>
+        </Pressable>
+      </Modal>
+      <Modal visible={listsOpen} transparent animationType="slide" onRequestClose={() => setListsOpen(false)}>
+        <Pressable style={styles.backdrop} onPress={() => setListsOpen(false)}>
+          <Pressable style={[styles.sheet, { paddingBottom: insets.bottom + spacing.lg }]} onPress={() => undefined}>
+            <Text style={styles.sheetTitle}>Списки</Text>
+            <ScrollView style={styles.listPicker}>
+              {noteLists.map((list) => {
+                const on = draft.listIds.includes(list.id);
+                return (
+                  <Pressable
+                    key={list.id}
+                    onPress={() => {
+                      const listIds = on ? draft.listIds.filter((item) => item !== list.id) : [...draft.listIds, list.id];
+                      schedule({ ...draft, listIds, listId: listIds[0] ?? null });
+                    }}
+                    style={styles.option}
+                  >
+                    <View style={[styles.swatch, { backgroundColor: list.color }]} />
+                    <Text style={[styles.optionText, on && { color: theme.primaryPressed, fontWeight: '800' }]}>{list.name}</Text>
+                    {on ? <Ionicons name="checkmark" size={18} color={theme.primary} /> : null}
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+            <Pressable onPress={() => { setListsOpen(false); router.push('/(app)/(tabs)/note-lists?create=1' as Href); }} style={styles.option}>
+              <Ionicons name="add" size={20} color={theme.primary} />
+              <Text style={[styles.optionText, { color: theme.primary }]}>Создать список</Text>
+            </Pressable>
           </Pressable>
         </Pressable>
       </Modal>
@@ -301,27 +367,75 @@ export default function NoteScreen() {
 function NoteBlockView({
   block,
   focusId,
+  focusTick,
   removable = true,
   onChange,
   onRemove,
   onFocus,
+  onArm,
 }: {
   block: NoteBlock;
   focusId: string | null;
+  focusTick: number;
   removable?: boolean;
   onChange: (block: NoteBlock) => void;
   onRemove: () => void;
-  onFocus: (id: string) => void;
+  onFocus: (id: string | null) => void;
+  onArm: () => void;
 }) {
   const theme = useTheme();
   const dropping = useRef(false);
   const itemRefs = useRef<Record<string, TextInput | null>>({});
+  const inputRef = useRef<TextInput>(null);
+  const caretPlace = useRef<{ id: string; place: 'end' | 'start' } | null>(null);
+  const placeItem = (id: string, place: 'end' | 'start') => {
+    caretPlace.current = { id, place };
+    onArm();
+    onFocus(id);
+  };
+  useEffect(() => {
+    const listed = block.type === 'bullet' || block.type === 'number' || block.type === 'todo';
+    if (!listed) return;
+    if (focusId === block.id) {
+      const last = block.items[block.items.length - 1];
+      if (!last) return;
+      const len = last.text.length;
+      requestAnimationFrame(() => {
+        const node = itemRefs.current[last.id];
+        node?.focus();
+        node?.setNativeProps({ selection: { start: len, end: len } });
+      });
+      return;
+    }
+    const item = block.items.find((entry) => entry.id === focusId);
+    if (!item) return;
+    const mark = caretPlace.current;
+    const place = mark?.id === item.id ? mark.place : null;
+    const len = item.text.length;
+    requestAnimationFrame(() => {
+      const node = itemRefs.current[item.id];
+      if (!node) return;
+      node.focus();
+      if (place === 'end') node.setNativeProps({ selection: { start: len, end: len } });
+      if (place === 'start') node.setNativeProps({ selection: { start: 0, end: 0 } });
+    });
+  }, [block.id, block.type, focusId, focusTick]);
+  useEffect(() => {
+    if (focusId !== block.id) return;
+    if (block.type === 'heading') {
+      const len = block.text.length;
+      requestAnimationFrame(() => {
+        inputRef.current?.focus();
+        inputRef.current?.setNativeProps({ selection: { start: len, end: len } });
+      });
+    }
+    if (block.type === 'table') requestAnimationFrame(() => inputRef.current?.focus());
+  }, [block.id, block.type, focusId, focusTick]);
   if (block.type === 'divider') {
     return (
-      <View style={styles.blockRow}>
+        <Pressable accessibilityLabel="Удалить разделитель" onPress={onRemove} style={styles.blockRow}>
         <View style={styles.divider} />
-        <Close onPress={onRemove} />
-      </View>
+      </Pressable>
     );
   }
   if (block.type === 'text') {
@@ -330,6 +444,8 @@ function NoteBlockView({
       <View style={styles.blockRow}>
         <RichNote
           spans={spans}
+          focused={focusId === block.id}
+          focusTick={focusTick}
           onRemove={onRemove}
           onChange={(next) => onChange({ ...block, text: next.map((span) => span.text).join('').slice(0, 10_000), spans: next, style: undefined })}
         />
@@ -348,10 +464,10 @@ function NoteBlockView({
           placeholder="Заголовок"
           placeholderTextColor={colors.inkMuted}
           maxLength={200}
+          ref={inputRef}
           underlineColorAndroid="transparent"
           style={[styles.input, styles.headingInput, styles.flex]}
         />
-        {removable ? <Close onPress={onRemove} /> : null}
       </View>
     );
   }
@@ -368,6 +484,7 @@ function NoteBlockView({
                 {block.columns.map((column, index) => (
                   <TextInput
                     key={`h-${index}`}
+                    ref={index === 0 ? inputRef : undefined}
                     value={column}
                     onChangeText={(value) => onChange({ ...block, columns: block.columns.map((item, place) => (place === index ? value.slice(0, 80) : item)) })}
                     onKeyPress={(event) => {
@@ -398,7 +515,6 @@ function NoteBlockView({
               ))}
             </View>
           </ScrollView>
-          <Close onPress={onRemove} />
         </View>
         <View style={styles.tableActions}>
           <Pressable onPress={() => onChange({ ...block, rows: [...block.rows, block.columns.map(() => '')] })}>
@@ -415,11 +531,17 @@ function NoteBlockView({
   const dropItem = (itemId: string) => {
     const index = block.items.findIndex((entry) => entry.id === itemId);
     const next = block.items.filter((entry) => entry.id !== itemId);
-    const focus = next[index - 1] ?? next[index];
+    const previous = block.items[index - 1];
     onChange({ ...block, items: next });
-    if (focus) {
-      onFocus(focus.id);
-      requestAnimationFrame(() => itemRefs.current[focus.id]?.focus());
+    if (previous) {
+      placeItem(previous.id, 'end');
+      return;
+    }
+    const stay = next[index] ?? next[next.length - 1];
+    if (stay) placeItem(stay.id, 'start');
+    else {
+      onArm();
+      onFocus(null);
     }
   };
   return (
@@ -427,6 +549,17 @@ function NoteBlockView({
       <View style={styles.flex}>
         {block.items.map((item, index) => (
           <View key={item.id} style={styles.itemRow}>
+            <ItemGrip
+              index={index}
+              onMove={(from, to) => {
+                const items = block.items.slice();
+                const target = Math.max(0, Math.min(items.length - 1, to));
+                if (target === from) return;
+                const [moved] = items.splice(from, 1);
+                items.splice(target, 0, moved);
+                onChange({ ...block, items });
+              }}
+            />
             {block.type === 'todo' ? (
               <Pressable onPress={() => onChange({ ...block, items: block.items.map((entry) => (entry.id === item.id ? { ...entry, done: !entry.done } : entry)) })} hitSlop={6}>
                 <Ionicons name={item.done ? 'checkbox' : 'square-outline'} size={20} color={theme.primary} />
@@ -439,7 +572,6 @@ function NoteBlockView({
                 itemRefs.current[item.id] = node;
               }}
               value={item.text}
-              autoFocus={focusId === item.id}
               onKeyPress={(event) => {
                 if (event.nativeEvent.key !== 'Backspace' || item.text.length > 0) return;
                 dropping.current = true;
@@ -464,7 +596,7 @@ function NoteBlockView({
                 const created = { id, text: '', done: false };
                 const items = [...block.items];
                 items.splice(index + 1, 0, created);
-                onFocus(id);
+                placeItem(id, 'start');
                 onChange({ ...block, items });
               }}
               placeholder="Пункт"
@@ -474,23 +606,12 @@ function NoteBlockView({
               blurOnSubmit={false}
               style={[styles.itemInput, item.done && styles.done]}
             />
-            <Pressable
-              accessibilityLabel="Удалить пункт"
-              hitSlop={6}
-              onPress={() => {
-                const next = block.items.filter((entry) => entry.id !== item.id);
-                if (!next.length) onRemove();
-                else onChange({ ...block, items: next });
-              }}
-            >
-              <Ionicons name="close" size={18} color={colors.textSecondary} />
-            </Pressable>
           </View>
         ))}
         <Pressable
           onPress={() => {
             const id = blockId();
-            onFocus(id);
+            placeItem(id, 'start');
             onChange({ ...block, items: [...block.items, { id, text: '', done: false }] });
           }}
         >
@@ -501,11 +622,27 @@ function NoteBlockView({
   );
 }
 
-function Close({ onPress }: { onPress: () => void }) {
+function ItemGrip({ index, onMove }: { index: number; onMove: (from: number, to: number) => void }) {
+  const indexRef = useRef(index);
+  indexRef.current = index;
+  const armed = useRef(false);
+  const pan = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderMove: (_, gesture) => {
+        if (!armed.current && Math.abs(gesture.dy) < 8) return;
+        armed.current = true;
+      },
+      onPanResponderRelease: (_, gesture) => {
+        if (armed.current) onMove(indexRef.current, indexRef.current + Math.round(gesture.dy / 22));
+        armed.current = false;
+      },
+    }),
+  ).current;
   return (
-    <Pressable accessibilityLabel="Удалить блок" hitSlop={8} onPress={onPress}>
-      <Ionicons name="close" size={18} color={colors.textSecondary} />
-    </Pressable>
+    <View accessibilityLabel="Перетащить пункт" {...pan.panHandlers} style={styles.grip}>
+      <Ionicons name="reorder-three" size={18} color={colors.textSecondary} />
+    </View>
   );
 }
 
@@ -516,14 +653,16 @@ const styles = StyleSheet.create({
   backText: { fontSize: 16, fontWeight: '600', color: colors.text },
   actions: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   body: { paddingHorizontal: spacing.lg, gap: spacing.sm },
-  title: { fontSize: 28, fontWeight: '800', color: colors.ink, paddingVertical: spacing.sm, paddingHorizontal: 0, backgroundColor: 'transparent', borderWidth: 0 },
+  title: { fontSize: 28, fontWeight: '800', color: colors.ink, paddingVertical: spacing.sm, paddingHorizontal: spacing.lg, backgroundColor: 'transparent', borderWidth: 0 },
   listRow: { gap: spacing.sm, paddingBottom: spacing.sm },
   listChip: { minHeight: 32, borderRadius: radii.full, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 12, justifyContent: 'center' },
   listChipText: { fontSize: 13, fontWeight: '700', color: colors.ink },
   styleBar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm },
   styleMark: { fontSize: 16, minWidth: 28, textAlign: 'center' },
   bodyInput: { minHeight: 88, paddingVertical: spacing.sm, color: colors.ink, backgroundColor: 'transparent', textAlignVertical: 'top' },
-  colors: { flexDirection: 'row', gap: spacing.sm, paddingVertical: spacing.md },
+  colors: { flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingBottom: spacing.sm },
+  listPicker: { maxHeight: 34 * 4 },
+  swatch: { width: 12, height: 12, borderRadius: 6 },
   color: { width: 28, height: 28, borderRadius: 14, borderWidth: 1, borderColor: colors.border },
   colorOn: { borderWidth: 3, borderColor: colors.text },
   add: { minHeight: 44, justifyContent: 'center' },
@@ -533,6 +672,7 @@ const styles = StyleSheet.create({
   headingInput: { fontSize: 22, fontWeight: '800', minHeight: 52 },
   divider: { flex: 1, height: 1, backgroundColor: colors.border, marginVertical: 16 },
   itemRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 40 },
+  grip: { width: 28, alignItems: 'center', justifyContent: 'center' },
   marker: { width: 22, fontSize: 16, fontWeight: '700', color: colors.textSecondary },
   itemInput: { flex: 1, minHeight: 40, fontSize: 16, color: colors.ink },
   done: { color: colors.inkMuted, textDecorationLine: 'line-through' },

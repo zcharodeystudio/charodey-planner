@@ -11,7 +11,6 @@ export function NameColorForm({
   paletteOpen,
   onPaletteOpen,
   onColor,
-  onCancel,
   onSubmit,
   submitTitle = 'Создать',
 }: {
@@ -22,7 +21,6 @@ export function NameColorForm({
   paletteOpen: boolean;
   onPaletteOpen: (open: boolean) => void;
   onColor: (color: string) => void;
-  onCancel: () => void;
   onSubmit: () => void;
   submitTitle?: string;
 }) {
@@ -41,14 +39,7 @@ export function NameColorForm({
         />
         <PaletteButton color={color} open={paletteOpen} onOpenChange={onPaletteOpen} onColor={onColor} />
       </View>
-      <View style={styles.actions}>
-        <View style={styles.flex}>
-          <Button title="Отмена" variant="secondary" onPress={onCancel} />
-        </View>
-        <View style={styles.flex}>
-          <Button title={submitTitle} onPress={onSubmit} />
-        </View>
-      </View>
+      <Button title={submitTitle} onPress={onSubmit} />
     </View>
   );
 }
@@ -57,7 +48,6 @@ const styles = StyleSheet.create({
   create: { gap: spacing.sm },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   flex: { flex: 1 },
-  actions: { flexDirection: 'row', gap: spacing.sm },
   input: {
     minHeight: 48,
     borderWidth: 1,

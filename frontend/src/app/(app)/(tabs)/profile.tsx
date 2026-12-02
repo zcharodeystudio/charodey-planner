@@ -1,30 +1,61 @@
+import { nameSchema } from '@charodey/validation';
 import { Ionicons } from '@expo/vector-icons';
 import { Href, router } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { PaletteButton } from '@/components/color-wheel';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Screen } from '@/components/ui/screen';
-import { useAndroidBack } from '@/lib/android-back';
+import { getErrorMessage } from '@/lib/errors';
+import { showToast } from '@/lib/toast';
 import { useAuth } from '@/store/auth-context';
-import { usePlanner } from '@/store/planner-context';
 import { useTheme } from '@/store/theme-context';
 import { colors, radii, spacing } from '@/theme/theme';
 
 export default function ProfileScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const planner = usePlanner();
-  const { user, logout } = useAuth();
-  const initial = user?.name.trim().charAt(0).toUpperCase() || '?';
-  const [paletteOpen, setPaletteOpen] = useState(false);
+  const { user, logout, rename } = useAuth();
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState(user?.name ?? '');
+  const [nameError, setNameError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const initial = user?.name?.trim().charAt(0).toUpperCase() || '?';
 
-  const onHardwareBack = useCallback(() => {
-    if (!paletteOpen) return false;
-    setPaletteOpen(false);
-    return true;
-  }, [paletteOpen]);
-  useAndroidBack(onHardwareBack);
+  const openEditor = () => {
+    setName(user?.name ?? '');
+    setNameError('');
+    setOpen(true);
+  };
+
+  const closeEditor = () => {
+    if (saving) return;
+    setOpen(false);
+  };
+
+  const saveName = async () => {
+    const parsed = nameSchema.safeParse(name);
+    if (!parsed.success) {
+      setNameError(parsed.error.issues[0]?.message ?? 'Введите имя');
+      return;
+    }
+    if (parsed.data === user?.name) {
+      setOpen(false);
+      return;
+    }
+    setNameError('');
+    setSaving(true);
+    try {
+      await rename(parsed.data);
+      setOpen(false);
+      showToast('Имя сохранено');
+    } catch (error) {
+      setNameError(getErrorMessage(error));
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <Screen>
@@ -32,6 +63,13 @@ export default function ProfileScreen() {
         <ScrollView contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 72 }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           <Text style={styles.heading}>Профиль</Text>
           <View style={styles.card}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Изменить профиль" onPress={openEditor} style={styles.identity}>
+              <View style={[styles.avatar, { backgroundColor: theme.primaryMuted }]}>
+                <Text style={[styles.initial, { color: theme.primaryPressed }]}>{initial}</Text>
+              </View>
+              <Text style={styles.name} numberOfLines={1}>{user?.name}</Text>
+              <Text style={styles.email}>{user?.email}</Text>
+            </Pressable>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Выйти"
@@ -43,61 +81,38 @@ export default function ProfileScreen() {
             >
               <Ionicons name="log-out-outline" size={22} color={colors.textSecondary} />
             </Pressable>
-            <View style={[styles.avatar, { backgroundColor: theme.primaryMuted }]}>
-              <Text style={[styles.initial, { color: theme.primaryPressed }]}>{initial}</Text>
-            </View>
-            <Text style={styles.name}>{user?.name}</Text>
-            <Text style={styles.email}>{user?.email}</Text>
           </View>
+          <Modal visible={open} transparent animationType="fade" onRequestClose={closeEditor}>
+            <Pressable style={styles.backdrop} onPress={closeEditor}>
+              <Pressable style={styles.dialog} onPress={() => undefined}>
+                <Text style={styles.dialogTitle}>Профиль</Text>
+                <Text style={styles.email}>{user?.email}</Text>
+                <Input
+                  label="Имя"
+                  value={name}
+                  onChangeText={(value) => {
+                    setName(value);
+                    setNameError('');
+                  }}
+                  error={nameError}
+                  maxLength={60}
+                  autoCapitalize="words"
+                />
+                <Button title="Сохранить" onPress={() => void saveName()} loading={saving} />
+              </Pressable>
+            </Pressable>
+          </Modal>
 
-          <Entry title="Списки" onPress={() => router.push('/(app)/lists' as Href)} />
-          <Text style={styles.section}>Настройки</Text>
-          <View style={styles.settings}>
-            <Setting icon="arrow-up" title="Новые задачи сверху" hint="Выключено: в течение дня задачи идут по времени, с раннего к позднему" value={planner.newOnTop} onChange={planner.setNewOnTop} />
-          </View>
-          <View style={styles.fold}>
-            <Text style={styles.section}>Цвет</Text>
-            <PaletteButton color={theme.primary} open={paletteOpen} onOpenChange={setPaletteOpen} onColor={theme.setAccentColor} />
-          </View>
+          <Pressable accessibilityRole="button" onPress={() => router.push('/(app)/settings' as Href)} style={styles.link}>
+            <View style={styles.linkCopy}>
+              <Text style={styles.linkTitle}>Настройки</Text>
+              <Text style={styles.hint}>Уведомления, сортировка и цвет</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
+          </Pressable>
         </ScrollView>
       </View>
     </Screen>
-  );
-}
-
-function Entry({ title, onPress }: { title: string; onPress: () => void }) {
-  const theme = useTheme();
-  return (
-    <Pressable style={styles.link} onPress={onPress}>
-      <Text style={[styles.modeTitle, { color: theme.primary }]}>{title}</Text>
-      <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
-    </Pressable>
-  );
-}
-
-function Setting({
-  icon,
-  title,
-  hint,
-  value,
-  onChange,
-}: {
-  icon: keyof typeof Ionicons.glyphMap;
-  title: string;
-  hint: string;
-  value: boolean;
-  onChange: (value: boolean) => void;
-}) {
-  const theme = useTheme();
-  return (
-    <View style={styles.setting}>
-      <Ionicons name={icon} size={20} color={theme.primary} />
-      <View style={styles.linkCopy}>
-        <Text style={styles.linkTitle}>{title}</Text>
-        <Text style={styles.hint}>{hint}</Text>
-      </View>
-      <Switch value={value} onValueChange={onChange} trackColor={{ true: theme.primary, false: colors.border }} thumbColor={colors.white} />
-    </View>
   );
 }
 
@@ -125,7 +140,8 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     marginBottom: spacing.sm,
   },
-  logout: { position: 'absolute', top: spacing.sm, right: spacing.sm, width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  logout: { position: 'absolute', top: spacing.sm, right: spacing.sm, zIndex: 2, width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  identity: { alignItems: 'center', gap: spacing.sm, alignSelf: 'stretch' },
   avatar: {
     width: 72,
     height: 72,
@@ -134,7 +150,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   initial: { fontSize: 28, fontWeight: '800' },
-  name: { fontSize: 20, fontWeight: '800', color: colors.ink },
+  name: { fontSize: 20, fontWeight: '800', color: colors.ink, paddingHorizontal: spacing.lg },
   email: { fontSize: 15, color: colors.inkMuted },
   section: { fontSize: 14, fontWeight: '800', color: colors.textSecondary },
   fold: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 36 },
@@ -145,4 +161,7 @@ const styles = StyleSheet.create({
   linkTitle: { fontSize: 16, fontWeight: '700', color: colors.text },
   modeTitle: { flex: 1, fontSize: 16, fontWeight: '700', color: colors.text },
   hint: { fontSize: 13, lineHeight: 18, color: colors.textSecondary },
+  backdrop: { flex: 1, backgroundColor: 'rgba(26, 8, 48, 0.45)', justifyContent: 'center', padding: spacing.lg },
+  dialog: { backgroundColor: colors.surface, borderRadius: radii.xl, padding: spacing.lg, gap: spacing.sm },
+  dialogTitle: { fontSize: 20, fontWeight: '800', color: colors.text },
 });

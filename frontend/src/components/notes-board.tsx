@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Href, router, useFocusEffect } from 'expo-router';
+import { Href, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -20,6 +20,8 @@ import { colors, radii, spacing } from '@/theme/theme';
 export function NotesBoard() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const params = useLocalSearchParams<{ list?: string }>();
+  const filterId = typeof params.list === 'string' && params.list ? params.list : null;
   const { user } = useAuth();
   const storedNotes = user?.id ? peekNotesCache(user.id) : null;
   const storedLists = user?.id ? peekNoteListsCache(user.id) : null;
@@ -103,14 +105,15 @@ export function NotesBoard() {
     return false;
   });
 
-  const visible = listId ? notes.filter((note) => note.listId === listId) : notes;
+  const memberOf = (note: NoteItem) => (note.listIds?.length ? note.listIds : note.listId ? [note.listId] : []);
+  const visible = filterId ? notes.filter((note) => memberOf(note).includes(filterId)) : notes;
   const selected = lists.find((list) => list.id === listId) ?? null;
 
   const createNote = async () => {
     if (creating) return;
     setCreating(true);
     try {
-      const created = await api.createNote({ color: NOTE_COLORS[0], ...(listId ? { listId } : {}) });
+      const created = await api.createNote({ color: NOTE_COLORS[0], ...(filterId ? { listId: filterId, listIds: [filterId] } : {}) });
       router.push(`/(app)/note/${created.id}` as Href);
     } catch (error) {
       showToast(getErrorMessage(error));
@@ -190,70 +193,24 @@ export function NotesBoard() {
   return (
     <Screen>
       <View style={styles.top}>
-        <Text style={styles.heading}>Заметки</Text>
+        {filterId ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Все заметки" onPress={() => router.setParams({ list: '' })} hitSlop={8} style={styles.back}>
+            <Ionicons name="chevron-back" size={22} color={colors.text} />
+            <Text style={styles.backText}>Все заметки</Text>
+          </Pressable>
+        ) : null}
+        <View style={styles.titleRow}>
+          <Text style={styles.heading}>{lists.find((list) => list.id === filterId)?.name || 'Заметки'}</Text>
+          <Pressable accessibilityLabel="Списки" hitSlop={8} onPress={() => router.push('/(app)/(tabs)/note-lists' as Href)} style={styles.iconBtn}>
+            <Ionicons name="list-outline" size={22} color={colors.text} />
+          </Pressable>
+        </View>
       </View>
       <ScrollView contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 72 }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.lists}>
-          <Pressable onPress={() => setListId(null)} style={[styles.chip, !listId && { backgroundColor: theme.primaryMuted }]}>
-            <Text style={[styles.chipText, !listId && { color: theme.primaryPressed }]}>Все</Text>
-          </Pressable>
-          {lists.map((list) => (
-            <Pressable key={list.id} onPress={() => setListId(list.id)} style={[styles.chip, { borderColor: list.color }, listId === list.id && { backgroundColor: list.color }]}>
-              <Text style={styles.chipText}>{list.name}</Text>
-            </Pressable>
-          ))}
-          <Pressable
-            accessibilityLabel="Новый список"
-            onPress={() => {
-              setName('');
-              setColor(NOTE_COLORS[0]);
-              setForm('create');
-            }}
-            style={styles.chip}
-          >
-            <Ionicons name="add" size={16} color={theme.primary} />
-            <Text style={[styles.chipText, { color: theme.primary }]}>Список</Text>
-          </Pressable>
-        </ScrollView>
-        {selected ? (
-          <Pressable
-            onPress={() => {
-              setName(selected.name);
-              setColor(selected.color);
-              setForm('edit');
-            }}
-            style={styles.editList}
-          >
-            <Ionicons name="create-outline" size={18} color={theme.primary} />
-            <Text style={[styles.chipText, { color: theme.primary }]}>Изменить список</Text>
-          </Pressable>
-        ) : null}
-        {form ? (
-          <View style={styles.form}>
-            <NameColorForm
-              placeholder="Название списка"
-              value={name}
-              onChangeText={(value) => setName(value.slice(0, 40))}
-              color={color}
-              paletteOpen={paletteOpen}
-              onPaletteOpen={setPaletteOpen}
-              onColor={setColor}
-              onCancel={closeForm}
-              onSubmit={() => void saveList()}
-              submitTitle={form === 'edit' ? 'Сохранить' : 'Создать'}
-            />
-            {form === 'edit' ? (
-              <Pressable onPress={() => setListToDelete(true)}>
-                <Text style={styles.remove}>Удалить список</Text>
-              </Pressable>
-            ) : null}
-          </View>
-        ) : null}
-        <Pressable style={[styles.composer, { borderColor: theme.primary }]} onPress={() => void createNote()} disabled={creating}>
-          <Ionicons name="add" size={22} color={theme.primary} />
+        <Pressable accessibilityRole="button" onPress={() => void createNote()} style={[styles.composer, { borderColor: theme.primaryMuted }]}>
           <Text style={[styles.composerText, { color: theme.primary }]}>Новая заметка</Text>
         </Pressable>
-        {visible.length === 0 ? <Text style={styles.empty}>{listId ? 'В этом списке пока пусто.' : 'Пока пусто. Напишите первую заметку.'}</Text> : null}
+        {visible.length === 0 ? <Text style={styles.empty}>{filterId ? 'В этом списке пока пусто.' : 'Пока пусто. Напишите первую заметку.'}</Text> : null}
         <View style={styles.grid}>
           {[0, 1].map((column) => (
             <View key={column} style={styles.column}>
@@ -272,12 +229,8 @@ export function NotesBoard() {
                         <Ionicons name="trash-outline" size={16} color={colors.inkMuted} />
                       </Pressable>
                     </View>
-                    {note.listId ? <Text style={styles.listName}>{lists.find((item) => item.id === note.listId)?.name}</Text> : null}
-                    {note.body.trim() ? (
-                      <Text style={styles.cardBody} numberOfLines={8}>
-                        {note.body}
-                      </Text>
-                    ) : null}
+                    {memberOf(note).length ? <Text style={styles.listName}>{memberOf(note).map((id) => lists.find((item) => item.id === id)?.name).filter(Boolean).join(', ')}</Text> : null}
+                    {note.body.trim() ? <Text style={styles.cardBody}>{note.body}</Text> : null}
                   </Pressable>
                 ))}
             </View>
@@ -319,10 +272,13 @@ export function NotesBoard() {
 }
 
 const styles = StyleSheet.create({
-  top: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
-  heading: { fontSize: 28, fontWeight: '800', color: colors.text },
-  body: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xl, gap: spacing.md },
-  lists: { gap: spacing.sm, paddingRight: spacing.lg },
+  top: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, gap: 4 },
+  body: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, gap: spacing.sm },
+  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  heading: { flex: 1, fontSize: 28, fontWeight: '800', color: colors.text },
+  iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  back: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', minHeight: 32 },
+  backText: { fontSize: 16, fontWeight: '700', color: colors.text },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 36, borderRadius: radii.full, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 12, backgroundColor: colors.surface },
   chipText: { fontSize: 14, fontWeight: '700', color: colors.ink },
   editList: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start' },

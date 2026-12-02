@@ -53,7 +53,7 @@ function normalizeScope(value: unknown): TaskScope {
 }
 
 export function PlannerProvider({ children }: { children: React.ReactNode }) {
-  const [sort, setSortState] = useState<SortMode>(null);
+  const [sort, setSortState] = useState<SortMode>('time');
   const [range, setRangeState] = useState<ViewRange>('all');
   const [hideDone, setHideDoneState] = useState(false);
   const [listId, setListIdState] = useState<string | null>(null);

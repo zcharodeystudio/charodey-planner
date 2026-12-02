@@ -13,6 +13,9 @@ export class NoteList {
 
   @Prop({ required: true })
   color: string;
+
+  @Prop({ default: 0 })
+  position: number;
 }
 
 export const NoteListSchema = SchemaFactory.createForClass(NoteList);

@@ -9,7 +9,7 @@ import { SwipeToDelete } from '@/components/swipe-to-delete';
 import { TaskCalendar } from '@/components/task-calendar';
 import { TaskCard } from '@/components/task-card';
 import { WhenSheet } from '@/components/when-sheet';
-import { datePresets, formatDayLabel, formatLongDate, isOverdue, rangeBounds, todayISO, type ViewRange } from '@/lib/dates';
+import { datePresets, formatDayLabel, isOverdue, rangeBounds, todayISO, type ViewRange } from '@/lib/dates';
 import { completeTask, skipOccurrence } from '@/lib/recurrence';
 import { getErrorMessage } from '@/lib/errors';
 import { cancelTaskReminder, syncTaskReminder } from '@/lib/notifications';
@@ -87,7 +87,7 @@ export function TaskList({ date, tools = false }: { date: string; tools?: boolea
   const ignoreHide = useRef(false);
   const whenOpenRef = useRef(false);
   const loadGen = useRef(0);
-  const [drag, setDrag] = useState<{ task: Task; day: string; y: number; hoverKey: string | null } | null>(null);
+  const [drag, setDrag] = useState<{ task: Task; day: string; y: number; originY: number; hoverKey: string | null } | null>(null);
   const dragRef = useRef(drag);
   dragRef.current = drag;
   const suppressPress = useRef(false);
@@ -455,28 +455,51 @@ export function TaskList({ date, tools = false }: { date: string; tools?: boolea
     return { contentY, slot: best };
   };
 
+  const fingerY = (absoluteY: number) => {
+    const current = dragRef.current;
+    if (!current) return absoluteY;
+    return current.originY + (absoluteY - current.originY) * 2;
+  };
+
+  const nudgeScroll = (absoluteY: number) => {
+    const local = absoluteY - listFrame.current.y;
+    const edge = 72;
+    if (local < edge) {
+      scrollY.current = Math.max(0, scrollY.current - 36);
+      scrollRef.current?.scrollTo({ y: scrollY.current, animated: false });
+    } else if (local > listFrame.current.height - edge) {
+      scrollY.current += 36;
+      scrollRef.current?.scrollTo({ y: scrollY.current, animated: false });
+    }
+  };
+
   const onDragStart = (task: Task, day: string, absoluteY: number) => {
     suppressPress.current = true;
-    measureList();
-    setDrag({ task, day, y: absoluteY, hoverKey: null });
+    scrollHostRef.current?.measureInWindow((_x, y, _width, height) => {
+      listFrame.current = { y, height };
+      wrapRef.current?.measureInWindow((_x2, wrapY) => {
+        wrapTop.current = wrapY;
+        setDrag({ task, day, y: absoluteY, originY: absoluteY, hoverKey: null });
+      });
+    });
   };
 
   const onDragMove = (absoluteY: number) => {
-    const { slot } = hoverAt(absoluteY);
-    setDrag((current) => (current ? { ...current, y: absoluteY, hoverKey: slot?.key ?? null } : current));
-    const local = absoluteY - listFrame.current.y;
-    if (local < 56) scrollRef.current?.scrollTo({ y: Math.max(0, scrollY.current - 22), animated: false });
-    else if (local > listFrame.current.height - 72) scrollRef.current?.scrollTo({ y: scrollY.current + 22, animated: false });
+    const virtual = fingerY(absoluteY);
+    const { slot } = hoverAt(virtual);
+    setDrag((current) => (current ? { ...current, y: virtual, hoverKey: slot?.key ?? null } : current));
+    nudgeScroll(absoluteY);
   };
 
   const onDragEnd = (absoluteY: number) => {
     const current = dragRef.current;
+    const virtual = fingerY(absoluteY);
     setDrag(null);
     setTimeout(() => {
       suppressPress.current = false;
     }, 350);
     if (!current) return;
-    const { contentY, slot } = hoverAt(absoluteY);
+    const { contentY, slot } = hoverAt(virtual);
     if (!slot || slot.taskId === current.task.id) return;
     const targetDay = slot.day;
     if (!targetDay || targetDay === 'undated') return;
@@ -494,11 +517,11 @@ export function TaskList({ date, tools = false }: { date: string; tools?: boolea
 
   return (
     <View ref={wrapRef} style={styles.wrap} onLayout={measureList}>
-      {tools && planner.sort ? (
+      {tools && planner.sort === 'important' ? (
         <View style={styles.badgeRow}>
           <View style={[styles.badge, { backgroundColor: theme.primaryMuted }]}>
-            <Text style={[styles.badgeText, { color: theme.primaryPressed }]}>{SORTS.find((item) => item.id === planner.sort)?.label}</Text>
-            <Pressable accessibilityLabel="Сбросить" hitSlop={8} onPress={() => planner.setSort(null)}>
+            <Text style={[styles.badgeText, { color: theme.primaryPressed }]}>По важности</Text>
+            <Pressable accessibilityLabel="По времени" hitSlop={8} onPress={() => planner.setSort('time')}>
               <Ionicons name="close" size={16} color={theme.primaryPressed} />
             </Pressable>
           </View>
@@ -528,6 +551,10 @@ export function TaskList({ date, tools = false }: { date: string; tools?: boolea
               onMode={setCalendarMode}
               onAnchor={setDate}
               onOpen={(task) => router.push(`/(app)/task/${task.id}` as Href)}
+              onOpenDay={(day) => {
+                setDate(day);
+                planner.apply({ layout: 'dates', range: 'day', scope: 'all', rangePinned: true });
+              }}
             />
           ) : (
             <>
@@ -637,13 +664,6 @@ export function TaskList({ date, tools = false }: { date: string; tools?: boolea
                   </Pressable>
                 );
               })}
-              {datePresets().some((item) => item.date === quickDate && item.time === quickTime) ? null : (
-                <View style={[styles.preset, { backgroundColor: theme.primary, borderColor: theme.primary }]}>
-                  <Text numberOfLines={1} style={[styles.presetText, { color: theme.onPrimary }]}>
-                    {`${formatLongDate(quickDate)}${quickTime ? ` ${quickTime}` : ''}`}
-                  </Text>
-                </View>
-              )}
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Дата"

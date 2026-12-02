@@ -1,9 +1,9 @@
 import { ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { InjectModel } from '@nestjs/mongoose';
+import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import bcrypt from 'bcrypt';
 import { createHash, randomBytes } from 'crypto';
-import { Model } from 'mongoose';
+import { Connection, Model } from 'mongoose';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { RefreshSession } from './refresh-session.schema';
@@ -14,6 +14,7 @@ export class AuthService {
   constructor(
     @InjectModel(User.name) private readonly userModel: Model<User>,
     @InjectModel(RefreshSession.name) private readonly sessionModel: Model<RefreshSession>,
+    @InjectConnection() private readonly connection: Connection,
     private readonly jwtService: JwtService,
   ) {}
 
@@ -71,6 +72,48 @@ export class AuthService {
       throw new UnauthorizedException('Сессия истекла');
     }
     return { id: user.id, email: user.email, name: user.name };
+  }
+
+  async updateProfile(userId: string, name: string) {
+    const user = await this.userModel.findById(userId).exec();
+    if (!user) throw new UnauthorizedException('Сессия истекла');
+    user.name = name.trim();
+    await user.save();
+    return { id: user.id, email: user.email, name: user.name };
+  }
+
+  async changePassword(userId: string, currentPassword: string, nextPassword: string) {
+    const user = await this.requireUser(userId);
+    if (!(await bcrypt.compare(currentPassword, user.passwordHash))) {
+      throw new UnauthorizedException('Неверный текущий пароль');
+    }
+    user.passwordHash = await bcrypt.hash(nextPassword, 10);
+    await user.save();
+    return { ok: true };
+  }
+
+  async deleteAccount(userId: string, password: string) {
+    const user = await this.requireUser(userId);
+    if (!(await bcrypt.compare(password, user.passwordHash))) {
+      throw new UnauthorizedException('Неверный пароль');
+    }
+    const owned = ['Task', 'TaskList', 'Note', 'NoteList', 'Project', 'Board'];
+    await Promise.all(
+      owned.map((name) => {
+        const model = this.connection.models[name];
+        if (!model) return Promise.resolve();
+        return model.deleteMany({ userId }).exec();
+      }),
+    );
+    await this.sessionModel.deleteMany({ userId }).exec();
+    await user.deleteOne();
+    return { ok: true };
+  }
+
+  private async requireUser(userId: string) {
+    const user = await this.userModel.findById(userId).exec();
+    if (!user) throw new UnauthorizedException('Сессия истекла');
+    return user;
   }
 
   private async issueTokens(id: string, email: string, name: string) {

@@ -13,6 +13,9 @@ export class TaskList {
 
   @Prop({ required: true })
   color: string;
+
+  @Prop({ default: 0 })
+  position: number;
 }
 
 export const TaskListSchema = SchemaFactory.createForClass(TaskList);

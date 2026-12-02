@@ -1,24 +1,19 @@
-import { isRunningInExpoGo } from 'expo';
 import { Platform } from 'react-native';
+import { cancelScheduledNotificationAsync } from 'expo-notifications/build/cancelScheduledNotificationAsync';
+import { getPermissionsAsync, requestPermissionsAsync } from 'expo-notifications/build/NotificationPermissions';
+import { setNotificationHandler } from 'expo-notifications/build/NotificationsHandler';
+import { scheduleNotificationAsync } from 'expo-notifications/build/scheduleNotificationAsync';
+import { setNotificationChannelAsync } from 'expo-notifications/build/setNotificationChannelAsync';
+import { AndroidImportance } from 'expo-notifications/build/NotificationChannelManager.types';
+import { SchedulableTriggerInputTypes } from 'expo-notifications/build/Notifications.types';
 import { deleteItem, getItem, setItem } from '@/lib/storage';
 import type { Task } from '@/api/client';
 
 const MAP_KEY = 'notificationIds';
+const ENABLED_KEY = 'reminders-enabled';
 
 function notificationsSupported() {
-  if (Platform.OS === 'web') return false;
-  // Importing expo-notifications registers for remote push and throws in Expo Go on Android.
-  if (Platform.OS === 'android' && isRunningInExpoGo()) return false;
-  return true;
-}
-
-async function loadNotifications() {
-  if (!notificationsSupported()) return null;
-  try {
-    return await import('expo-notifications');
-  } catch {
-    return null;
-  }
+  return Platform.OS !== 'web';
 }
 
 type IdMap = Record<string, string>;
@@ -37,13 +32,45 @@ async function writeMap(map: IdMap) {
   await setItem(MAP_KEY, JSON.stringify(map));
 }
 
+async function cancelIds(ids: string[]) {
+  await Promise.all(ids.map((id) => cancelScheduledNotificationAsync(id).catch(() => undefined)));
+}
+
+export async function remindersEnabled() {
+  return (await getItem(ENABLED_KEY)) !== '0';
+}
+
+export async function setRemindersEnabled(on: boolean) {
+  await setItem(ENABLED_KEY, on ? '1' : '0');
+  if (!on) {
+    const map = await readMap();
+    if (notificationsSupported()) await cancelIds(Object.values(map));
+    await deleteItem(MAP_KEY);
+    return 'skipped' as const;
+  }
+  if (!notificationsSupported()) return 'skipped' as const;
+  const current = await getPermissionsAsync();
+  if (current.status === 'granted') return 'scheduled' as const;
+  const asked = await requestPermissionsAsync();
+  return asked.status === 'granted' ? ('scheduled' as const) : ('denied' as const);
+}
+
 export async function syncTaskReminder(task: Task) {
-  const Notifications = await loadNotifications();
-  if (!Notifications) return 'skipped' as const;
+  if (!notificationsSupported()) return 'skipped' as const;
+  if (!(await remindersEnabled())) {
+    const map = await readMap();
+    const previous = map[task.id];
+    if (previous) {
+      await cancelIds([previous]);
+      delete map[task.id];
+      await writeMap(map);
+    }
+    return 'skipped' as const;
+  }
   const map = await readMap();
   const previous = map[task.id];
   if (previous) {
-    await Notifications.cancelScheduledNotificationAsync(previous).catch(() => undefined);
+    await cancelIds([previous]);
     delete map[task.id];
   }
 
@@ -53,10 +80,10 @@ export async function syncTaskReminder(task: Task) {
     return 'skipped' as const;
   }
 
-  const current = await Notifications.getPermissionsAsync();
+  const current = await getPermissionsAsync();
   let granted = current.status === 'granted';
   if (!granted) {
-    const asked = await Notifications.requestPermissionsAsync();
+    const asked = await requestPermissionsAsync();
     granted = asked.status === 'granted';
   }
   if (!granted) {
@@ -65,20 +92,21 @@ export async function syncTaskReminder(task: Task) {
   }
 
   if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync('default', {
+    await setNotificationChannelAsync('default', {
       name: 'Напоминания',
-      importance: Notifications.AndroidImportance.HIGH,
+      importance: AndroidImportance.HIGH,
     });
   }
 
-  const notificationId = await Notifications.scheduleNotificationAsync({
+  const notificationId = await scheduleNotificationAsync({
     content: {
       title: 'Напоминание',
       body: task.title,
       data: { taskId: task.id },
+      ...(Platform.OS === 'android' ? { channelId: 'default' } : {}),
     },
     trigger: {
-      type: Notifications.SchedulableTriggerInputTypes.DATE,
+      type: SchedulableTriggerInputTypes.DATE,
       date: remindAt,
     },
   });
@@ -91,18 +119,15 @@ export async function cancelTaskReminder(taskId: string) {
   const map = await readMap();
   const previous = map[taskId];
   if (!previous) return;
-  const Notifications = await loadNotifications();
-  if (!Notifications) return;
-  await Notifications.cancelScheduledNotificationAsync(previous).catch(() => undefined);
+  if (notificationsSupported()) await cancelIds([previous]);
   delete map[taskId];
   if (Object.keys(map).length === 0) await deleteItem(MAP_KEY);
   else await writeMap(map);
 }
 
-export async function configureNotifications() {
-  const Notifications = await loadNotifications();
-  if (!Notifications || typeof Notifications.setNotificationHandler !== 'function') return;
-  Notifications.setNotificationHandler({
+export function configureNotifications() {
+  if (!notificationsSupported()) return;
+  setNotificationHandler({
     handleNotification: async () => ({
       shouldShowBanner: true,
       shouldShowList: true,

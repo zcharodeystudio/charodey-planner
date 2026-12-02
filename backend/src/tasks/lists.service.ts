@@ -13,7 +13,7 @@ export class ListsService {
   ) {}
 
   async list(userId: string) {
-    const lists = await this.listModel.find({ userId }).sort({ createdAt: 1 }).exec();
+    const lists = await this.listModel.find({ userId }).sort({ position: 1, createdAt: 1 }).exec();
     return lists.map((list) => this.toView(list));
   }
 
@@ -49,6 +49,6 @@ export class ListsService {
   }
 
   private toView(list: TaskList & { id: string }) {
-    return { id: list.id, name: list.name, color: list.color };
+    return { id: list.id, name: list.name, color: list.color, position: list.position ?? 0 };
   }
 }

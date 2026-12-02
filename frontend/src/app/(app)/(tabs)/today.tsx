@@ -4,6 +4,7 @@ import { useCallback, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, type TaskListItem } from '@/api/client';
+import { leaveTo } from '@/components/back-button';
 import { PeriodSheet } from '@/components/period-sheet';
 import { TaskList } from '@/components/task-list';
 import { Screen } from '@/components/ui/screen';
@@ -39,6 +40,7 @@ export default function TodayScreen() {
   const [calendar, setCalendar] = useState(false);
   const [periodOpen, setPeriodOpen] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [pending, setPending] = useState<string | null>(null);
   const [lists, setLists] = useState<TaskListItem[]>([]);
 
   useFocusEffect(
@@ -71,7 +73,7 @@ export default function TodayScreen() {
     }
     if (planner.listId) {
       planner.apply({ listId: null, scope: 'all' });
-      router.navigate('/(app)/lists' as Href);
+      leaveTo(() => router.navigate('/(app)/(tabs)/lists' as Href));
       return true;
     }
     return false;
@@ -112,7 +114,7 @@ export default function TodayScreen() {
               accessibilityLabel="Все списки"
               onPress={() => {
                 planner.apply({ listId: null, scope: 'all' });
-                router.navigate('/(app)/lists' as Href);
+                leaveTo(() => router.navigate('/(app)/(tabs)/lists' as Href));
               }}
               hitSlop={8}
               style={styles.back}
@@ -138,6 +140,9 @@ export default function TodayScreen() {
             ) : null}
           </View>
         </View>
+        <Pressable accessibilityRole="button" accessibilityLabel="Списки" onPress={() => router.navigate('/(app)/(tabs)/lists' as Href)} hitSlop={8} style={styles.iconBtn}>
+          <Ionicons name="list-outline" size={22} color={colors.text} />
+        </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel="Ещё" onPress={() => setMenu(true)} hitSlop={8} style={styles.iconBtn}>
           <Ionicons name="ellipsis-vertical" size={22} color={colors.text} />
         </Pressable>
@@ -174,15 +179,21 @@ export default function TodayScreen() {
           <View style={[styles.dropdown, styles.menuDrop, { marginTop: insets.top + 8 }]}>
             <Text style={styles.menuLabel}>Сортировка</Text>
             {SORTS.map((item) => {
-              const active = planner.sort === item.id;
+              const active = pending === item.id || (!pending && planner.sort === item.id);
               return (
                 <Pressable
                   key={item.id}
+                  disabled={pending !== null}
                   onPress={() => {
-                    planner.setSort(active ? null : item.id);
-                    setMenu(false);
+                    if (pending) return;
+                    setPending(item.id);
+                    setTimeout(() => {
+                      planner.setSort(item.id);
+                      setMenu(false);
+                      setPending(null);
+                    }, 160);
                   }}
-                  style={[styles.dropdownItem, active && { backgroundColor: theme.primaryMuted }]}
+                  style={[styles.dropdownItem, active && { backgroundColor: theme.primaryMuted }, pending !== null && pending !== item.id && styles.dimmed]}
                 >
                   <Text style={[styles.dropdownText, active && { color: theme.primaryPressed }]}>{item.label}</Text>
                 </Pressable>
@@ -190,15 +201,21 @@ export default function TodayScreen() {
             })}
             <Text style={styles.menuLabel}>Как показать</Text>
             {LAYOUTS.map((item) => {
-              const active = planner.layout === item.id;
+              const active = pending === item.id || (!pending && planner.layout === item.id);
               return (
                 <Pressable
                   key={item.id}
+                  disabled={pending !== null}
                   onPress={() => {
-                    planner.apply({ layout: item.id });
-                    setMenu(false);
+                    if (pending) return;
+                    setPending(item.id);
+                    setTimeout(() => {
+                      planner.apply({ layout: item.id });
+                      setMenu(false);
+                      setPending(null);
+                    }, 160);
                   }}
-                  style={[styles.dropdownItem, active && { backgroundColor: theme.primaryMuted }]}
+                  style={[styles.dropdownItem, active && { backgroundColor: theme.primaryMuted }, pending !== null && pending !== item.id && styles.dimmed]}
                 >
                   <Text style={[styles.dropdownText, active && { color: theme.primaryPressed }]}>{item.label}</Text>
                 </Pressable>
@@ -234,6 +251,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 2,
   },
   periodText: { fontWeight: '700', fontSize: 14, flexShrink: 1 },
+  dimmed: { opacity: 0.35 },
   iconBtn: {
     width: 44,
     height: 44,

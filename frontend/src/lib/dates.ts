@@ -59,10 +59,9 @@ export function upcomingMonday(now = new Date()) {
 
 export function datePresets(now = new Date()) {
   const today = formatISODate(now);
-  const later = new Date(now.getTime() + 2 * 60 * 60 * 1000);
   return [
     { id: 'now', label: 'Сейчас', date: today, time: clock(now) },
-    { id: 'later', label: 'Позже', date: formatISODate(later), time: clock(later) },
+    { id: 'today', label: 'Сегодня', date: today, time: null as string | null },
     { id: 'tomorrow', label: 'Завтра', date: shiftDays(today, 1), time: null as string | null },
     { id: 'monday', label: 'Пн 9:00', date: upcomingMonday(now), time: '09:00' },
   ];

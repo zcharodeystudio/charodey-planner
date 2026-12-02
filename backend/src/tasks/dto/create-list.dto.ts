@@ -1,4 +1,4 @@
-import { IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
+import { IsInt, IsOptional, IsString, Matches, MaxLength, Min, MinLength } from 'class-validator';
 
 export class CreateListDto {
   @IsString()
@@ -22,4 +22,9 @@ export class UpdateListDto {
   @IsString()
   @Matches(/^#[0-9A-Fa-f]{6}$/)
   color?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  position?: number;
 }
