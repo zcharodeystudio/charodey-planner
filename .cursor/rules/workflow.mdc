@@ -1,0 +1,21 @@
+---
+description: Workflow, scope, and communication
+alwaysApply: true
+---
+
+# Workflow
+
+- **Commits / PRs**: only when the user explicitly asks.
+- **Docs / markdown**: do not add README, AGENTS, or other `.md` files unless requested.
+- **Scope**: smallest change that completes the behavior (`ship-ready.mdc`). No drive-by refactors or feature creep. Prefer **1–2 line** fixes when they suffice (see `agent.mdc`).
+- **Investigate**: run commands and read code; do not guess or ask the user to run things you can run.
+
+# UI state
+
+- Labels that reflect data (task count, date, note title) must be derived from the source the screen already reads, not a stale closure.
+- After a mutation, update that same source. Do not clear the list while the refresh is in flight.
+
+# Comments & tests
+
+- Comments only for non-obvious business rules.
+- Tests only when requested or when they cover real behavior worth regressing.

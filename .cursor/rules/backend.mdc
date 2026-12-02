@@ -1,0 +1,43 @@
+---
+description: NestJS backend conventions
+globs: backend/**/*.ts
+alwaysApply: false
+---
+
+# Clean code (SRP · DRY · KISS)
+
+**SRP — одна ответственность**
+
+- Controller: routing, auth guard, DTO in/out — no business logic.
+- Service: domain rules and persistence; one service per area (`TasksService`, `NotesService`), not a god-class.
+- Schema, DTO, and module each do one job. Private methods in the service hold the steps.
+
+**DRY — не повторяйся**
+
+- Shared validation and task rules in `@charodey/validation` — not reimplemented in services.
+- Reuse the existing user lookup and the service method that already writes the same document.
+- One canonical shape for a task, a note, and a list. Do not keep a second mapper that drifts from the schema.
+
+**KISS — простота**
+
+- Straight Mongoose queries over clever aggregates unless grouping is actually required.
+- Return plain objects from services; avoid an extra mapping layer without a reason.
+- Throw `BadRequestException` / `NotFoundException` early; flat control flow, no nested if pyramids.
+
+```ts
+// ❌ Controller validates repeat rules and writes to Mongo
+// ✅ Controller → service.update(dto); rules live in the service and @charodey/validation
+```
+
+# Backend (NestJS)
+
+- Controllers stay thin, logic in `*.service.ts`, Mongoose schemas in `*.schema.ts`, DTOs in `dto/`.
+- Validation: `@charodey/validation` for shared task and note rules — keep DTOs aligned with that package.
+- A task, note, or list belongs to the authenticated user. Never read or write another user's documents.
+- Static routes (`/notes/lists`) are registered before `/:id`.
+- Do not commit `backend/dist/` — build output only.
+
+# Style
+
+- Match the files around the edit: single quotes, compact blocks.
+- Same blank-line rules as `code-style.mdc` — no spaced-out blocks.

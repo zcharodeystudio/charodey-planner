@@ -1,0 +1,19 @@
+---
+description: Check value presence with truthiness, never === undefined / !== null
+alwaysApply: true
+---
+
+# Presence checks
+
+Do not compare to `undefined` or `null`. Check that the value is present.
+
+```ts
+// ❌ BAD
+if (options.body !== undefined) {}
+if (value === null) {}
+body: options.body !== undefined ? JSON.stringify(options.body) : undefined
+
+// ✅ GOOD
+if (options.body) {}
+body: options.body ? JSON.stringify(options.body) : undefined
+```

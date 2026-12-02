@@ -1,0 +1,135 @@
+---
+description: Formatting and diff discipline for all planner code
+alwaysApply: true
+---
+
+# Code formatting
+
+Match the compact style already used in `frontend/src/components`.
+
+## Blank lines
+
+- **Imports**: consecutive `import` lines with **no** blank lines between them. Never put each import on its own spaced block. One `from 'react-native'` per file — merge hooks/components into a single import; never duplicate the same module.
+- **Types / props**: no blank line between fields inside `type` / `interface` / destructuring lists.
+- **Functions**: no blank line after `{` opening a function body; no blank line before `}`.
+- **Allowed**: one blank line after the import block (before `type` or `export`), and one blank line between separate logical handlers (e.g. after `useEffect`, before the next `const`).
+
+```tsx
+// ❌ BAD — extra air everywhere
+import { a } from 'a';
+
+import { b } from 'b';
+
+interface ITaskCardProps {
+  onPress: () => void;
+}
+
+// ✅ GOOD
+import { a } from 'a';
+import { b } from 'b';
+
+interface ITaskCardProps {
+  onPress: () => void;
+}
+```
+
+## Named types and lists
+
+Do not inline object types on function params. Extract a named **interface** `I{ComponentName}Props` and reuse it. Never name it `Props`, `type …Props`, or skip the `I` prefix.
+
+```tsx
+// ❌ BAD
+function TaskCard({ onPress }: { onPress: () => void }) {}
+type Props = { onPress: () => void };
+type TaskCardProps = { onPress: () => void };
+
+// ✅ GOOD
+interface ITaskCardProps {
+  onPress: () => void;
+}
+
+function TaskCard({ onPress }: ITaskCardProps) {}
+```
+
+Do not inline literal lists in JSX/loops. Extract a named `const` (`as const`); derive the union from it and reuse both.
+
+```tsx
+// ❌ BAD
+type Layout = 'list' | 'dates' | 'calendar';
+{(['list', 'dates', 'calendar'] as const).map((layout) => ...)}
+
+// ✅ GOOD
+const LAYOUTS = ['list', 'dates', 'calendar'] as const;
+type Layout = (typeof LAYOUTS)[number];
+{LAYOUTS.map((layout) => ...)}
+```
+
+## Presence checks
+
+Do not compare to `undefined` / `null`. A truthy check is enough: `if (task.time)`, not `task.time !== undefined`.
+
+## Conditional JSX
+
+Render optional UI with `&&`. Do not use a ternary whose other branch is `null`.
+
+```tsx
+// ❌ BAD
+{task.time ? <Text>{task.time}</Text> : null}
+
+// ✅ GOOD
+{task.time && (
+  <Text>{task.time}</Text>
+)}
+```
+
+## JSX handlers
+
+Do not put multi-line callbacks or object literals inline in JSX props. Extract a named function and call it.
+
+```tsx
+// ❌ BAD
+onPress={() => { setQuickDate(day); setQuickTime(null); setQuick(true); }}
+
+// ✅ GOOD
+function addOnDay(day: string) {
+  setQuickDate(day);
+  setQuickTime(null);
+  setQuick(true);
+}
+
+onPress={() => addOnDay(day)}
+```
+
+## Values passed into JSX
+
+A conditional that means "this value or nothing" is a named const above the JSX, not an inline `condition ? value : undefined`.
+
+Write it as `condition && value || undefined`. Bare `&&` is `false` when the condition is off, and a prop typed as optional needs `undefined`, not `false`. Do not use this form for a number that must stay `0`: `0` is falsy and would become `undefined`.
+
+```tsx
+// ❌ BAD
+listId={tools ? task.listId : undefined}
+
+// ✅ GOOD
+const listId = (tools && task.listId) || undefined;
+
+<TaskCard listId={listId} />
+```
+
+## Derived data and drafts
+
+Use the construct that matches the data.
+
+- The screen only displays a value computed from props or loaded data: compute it in the render. `useMemo` when the work is heavy or the reference must stay stable. Do not copy that value into `useState` through `useEffect`.
+- The user edits a draft: `useState`. `useMemo` follows the source and wipes what they typed, including a task or note that just refreshed. Hydrate the draft once per record id. Do not rebuild it on every refetch of the same record.
+- `useEffect` is for a request, a subscription, or that one-time hydration. Not for mirroring a value the render can compute.
+
+## Where types live
+
+Interfaces and types sit immediately after the imports, before the first function or component. Not inside a component, not between functions, and not under the component they describe.
+
+## Diff discipline
+
+- Change only what the task requires. Do not reformat unrelated files or lines.
+- Do not add trailing blank lines at end of file beyond a single newline if the file already uses one.
+- Prefer extending existing helpers over new abstractions for one-off logic.

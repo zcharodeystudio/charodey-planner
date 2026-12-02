@@ -1,0 +1,48 @@
+---
+description: Expo / React Native frontend conventions
+globs: frontend/**/*.{ts,tsx}
+alwaysApply: false
+---
+
+# Clean code (SRP · DRY · KISS)
+
+**SRP — одна ответственность**
+
+- Screen orchestrates data + layout; presentational components only render props; store and `lib/` own fetch, cache, and pure rules; `api/client.ts` only HTTP.
+- Split when a file mixes UI, requests, and business rules. A screen loads data and passes it down; chart or calendar math stays in `lib/`.
+- Utils in `lib/` for pure logic (dates, recurrence, files) — not inside JSX.
+
+**DRY — не повторяйся**
+
+- Reuse `@charodey/validation`, `useTheme()`, `colors` / `radii` / `spacing` from `@/theme/theme`, and existing helpers (`dates`, `planner-cache`, `recurrence`).
+- One source for API types (`api/client.ts`) and shared date helpers (`lib/dates.ts`) — extract on second use, not before.
+- Do not copy-paste fetch/error handling; follow `api/client.ts` and the screen that already loads the same data.
+
+**KISS — простота**
+
+- Prefer plain `useState` / `useMemo` over a new context or state library unless the screen already uses that pattern.
+- No premature abstractions for a single screen; inline until a second consumer exists.
+- Straight-line handlers: early return, no deep nesting; avoid wrapper components that only pass props through.
+
+```tsx
+// ❌ Screen does fetch + date math + calendar layout
+// ✅ Screen loads tasks → passes them to TaskCalendar; date math stays in lib/dates.ts
+```
+
+# Frontend (Expo)
+
+- **Paths**: `@/` alias; components in `frontend/src/components/`, screens in `app/`, API in `api/client.ts`, pure logic in `lib/`, shared screen state in `store/`.
+- **Theme**: `colors`, `radii`, `spacing` from `@/theme/theme`; accent from `useTheme()`.
+- **Dates**: `YYYY-MM-DD` through `lib/dates.ts`. Do not parse dates ad hoc in a component.
+
+# Components
+
+- Mirror nearby files. Props: `interface I{ComponentName}Props`. Not `Props`, not `type …Props`.
+- Colocate styles with `StyleSheet.create` at file bottom.
+- Saved data stays on screen. A refresh must not clear the list or move what the user already sees.
+
+# Data
+
+- Types and requests live in `frontend/src/api/client.ts`.
+- Shared validation in `@charodey/validation` — do not duplicate ranges or task rules in the app. After editing `packages/validation/src`, rebuild the package so the app imports the new `dist`.
+- UI strings are Russian, next to the strings already on that screen. Do not add an i18n layer.

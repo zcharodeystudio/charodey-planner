@@ -1,0 +1,25 @@
+---
+description: Name component props as interface I{Name}Props
+globs: frontend/**/*.{ts,tsx}
+alwaysApply: true
+---
+
+# Component props naming
+
+Use an **interface** named `I` + component/object name + `Props`.
+
+```tsx
+// ❌ BAD
+type Props = { onPress: () => void };
+type TaskCardProps = { onPress: () => void };
+
+// ✅ GOOD
+interface ITaskCardProps {
+  onPress: () => void;
+}
+
+function TaskCard({ onPress }: ITaskCardProps) {}
+```
+
+- New components and any props type you touch follow this name.
+- Do not mass-rename unrelated files unless asked.
