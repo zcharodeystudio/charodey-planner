@@ -209,10 +209,7 @@ export function NotesBoard() {
           </Pressable>
         </View>
       </View>
-      <ScrollView contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 72 }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-        <Pressable accessibilityRole="button" onPress={() => void createNote()} style={[styles.composer, { borderColor: theme.primaryMuted }]}>
-          <Text style={[styles.composerText, { color: theme.primary }]}>{t('newNote')}</Text>
-        </Pressable>
+      <ScrollView contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 88 }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         {visible.length === 0 ? <Text style={styles.empty}>{emptyCopy}</Text> : null}
         <View style={styles.grid}>
           {[0, 1].map((column) => (
@@ -243,6 +240,9 @@ export function NotesBoard() {
           ))}
         </View>
       </ScrollView>
+      <Pressable accessibilityRole="button" accessibilityLabel={t('newNote')} onPress={() => void createNote()} style={[styles.fab, { backgroundColor: theme.primary }]}>
+        <Ionicons name="add" size={32} color={theme.onPrimary} />
+      </Pressable>
       <ConfirmModal
         visible={Boolean(noteToDelete)}
         title={t('deleteNoteTitle')}
@@ -290,17 +290,18 @@ const styles = StyleSheet.create({
   editList: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start' },
   form: { gap: spacing.sm },
   remove: { color: '#BE185D', fontWeight: '700' },
-  composer: {
-    minHeight: 52,
-    borderRadius: radii.lg,
-    borderWidth: 1,
-    backgroundColor: colors.surface,
-    flexDirection: 'row',
+  fab: {
+    position: 'absolute',
+    right: spacing.lg,
+    bottom: spacing.md,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
     alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md,
+    justifyContent: 'center',
+    elevation: 3,
+    zIndex: 2,
   },
-  composerText: { fontSize: 16, fontWeight: '700' },
   empty: { fontSize: 15, color: colors.textSecondary },
   grid: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
   column: { flex: 1, gap: spacing.sm },

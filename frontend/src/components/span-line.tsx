@@ -937,7 +937,7 @@ const styles = StyleSheet.create({
   underline: { textDecorationLine: 'underline' },
   input: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, paddingVertical: 0, paddingHorizontal: 0, backgroundColor: 'transparent', borderWidth: 0 },
   hidden: { color: 'transparent' },
-  range: { position: 'absolute', backgroundColor: 'rgba(232, 180, 35, 0.35)' },
+  range: { position: 'absolute', backgroundColor: 'rgba(251, 189, 56, 0.35)' },
   caret: { position: 'absolute', width: 2, backgroundColor: colors.ink },
   menu: { position: 'absolute', backgroundColor: colors.surface, borderRadius: 8, borderWidth: 1, borderColor: colors.border, padding: 2, zIndex: 6 },
   menuRow: { flexDirection: 'row', alignItems: 'center', gap: 2 },

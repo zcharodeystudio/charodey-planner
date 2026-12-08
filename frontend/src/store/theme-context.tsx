@@ -4,7 +4,7 @@ import { getItem, setItem } from '@/lib/storage';
 import { colors } from '@/theme/theme';
 
 export const ACCENTS = [
-  { id: 'gold', label: 'Золото', primary: '#E8B423', primaryPressed: '#C49212', primaryMuted: '#F8E7B8', onPrimary: '#3A2614' },
+  { id: 'gold', label: 'Золото', primary: '#FBBD38', primaryPressed: '#E09A14', primaryMuted: '#FEE8B0', onPrimary: '#0A0130' },
   { id: 'violet', label: 'Аметист', primary: '#A855F7', primaryPressed: '#7C3AED', primaryMuted: '#EDE4FF', onPrimary: '#FFFFFF' },
   { id: 'blue', label: 'Сапфир', primary: '#60A5FA', primaryPressed: '#2563EB', primaryMuted: '#DBEAFE', onPrimary: '#FFFFFF' },
   { id: 'orange', label: 'Янтарь', primary: '#F59E0B', primaryPressed: '#D97706', primaryMuted: '#FEF3C7', onPrimary: '#3A2614' },

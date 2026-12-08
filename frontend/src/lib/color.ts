@@ -42,6 +42,6 @@ export function accentFromHex(hex: string) {
     primary,
     primaryPressed: hsvToHex(hsv.h, Math.min(1, hsv.s + 0.06), Math.max(0.28, hsv.v * 0.82)),
     primaryMuted: hsvToHex(hsv.h, Math.min(0.42, hsv.s * 0.32 + 0.14), 0.97),
-    onPrimary: luminance(primary) > 0.62 ? '#3A2614' : '#FFFFFF',
+    onPrimary: luminance(primary) > 0.62 ? '#0A0130' : '#FFFFFF',
   };
 }

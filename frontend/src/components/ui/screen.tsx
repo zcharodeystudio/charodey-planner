@@ -32,7 +32,7 @@ export function ScreenLoader() {
     <View style={styles.loader}>
       <Animated.View style={[styles.ring, ring(0, 220)]} />
       <Animated.View style={[styles.ring, ring(0.18, 280)]} />
-      <Image source={require('../../../assets/icon.png')} style={styles.logo} />
+      <Image source={require('../../../assets/app-icon.png')} style={styles.logo} />
     </View>
   );
 }
@@ -52,12 +52,12 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#0A0130',
+    backgroundColor: '#FFFFFF',
   },
   ring: {
     position: 'absolute',
     borderWidth: 2,
-    borderColor: '#E8B423',
+    borderColor: '#FBBD38',
   },
   logo: { width: 168, height: 168 },
 });

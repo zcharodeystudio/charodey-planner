@@ -3,7 +3,7 @@ import { Image, StyleSheet, View } from 'react-native';
 import { AuthScreen } from '@/components/auth-screen';
 import { Button } from '@/components/ui/button';
 import { useLocale } from '@/store/locale-context';
-import { radii, spacing } from '@/theme/theme';
+import { spacing } from '@/theme/theme';
 
 export default function WelcomeScreen() {
   const { t } = useLocale();
@@ -19,7 +19,7 @@ export default function WelcomeScreen() {
       }
     >
       <View style={styles.logoWrap}>
-        <Image source={require('../../../assets/icon.png')} style={styles.logo} />
+        <Image source={require('../../../assets/app-icon.png')} style={styles.logo} />
       </View>
     </AuthScreen>
   );
@@ -33,7 +33,6 @@ const styles = StyleSheet.create({
   logo: {
     width: 96,
     height: 96,
-    borderRadius: radii.lg,
   },
   footer: {
     gap: spacing.sm,

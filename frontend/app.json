@@ -4,7 +4,7 @@
     "slug": "charodey-planner",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
+    "icon": "./assets/app-icon.png",
     "scheme": "charodey",
     "userInterfaceStyle": "light",
     "ios": {
@@ -22,13 +22,13 @@
         "android.permission.POST_NOTIFICATIONS"
       ],
       "adaptiveIcon": {
-        "backgroundColor": "#0A0130",
-        "foregroundImage": "./assets/icon.png"
+        "backgroundColor": "#FFFFFF",
+        "foregroundImage": "./assets/app-icon.png"
       }
     },
     "web": {
       "output": "static",
-      "favicon": "./assets/icon.png"
+      "favicon": "./assets/app-icon.png"
     },
     "plugins": [
       "expo-router",
@@ -36,8 +36,8 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#0A0130",
-          "image": "./assets/icon.png",
+          "backgroundColor": "#FFFFFF",
+          "image": "./assets/app-icon.png",
           "imageWidth": 180,
           "resizeMode": "contain"
         }
@@ -51,8 +51,8 @@
       [
         "expo-notifications",
         {
-          "icon": "./assets/icon.png",
-          "color": "#E8B423",
+          "icon": "./assets/app-icon.png",
+          "color": "#FBBD38",
           "defaultChannel": "default"
         }
       ],

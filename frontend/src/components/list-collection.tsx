@@ -64,7 +64,7 @@ export function ListCollection({
   const [creating, setCreating] = useState(params.create === '1');
   const [saving, setSaving] = useState(false);
   const [name, setName] = useState('');
-  const [color, setColor] = useState('#E8B423');
+  const [color, setColor] = useState('#FBBD38');
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
