@@ -116,7 +116,7 @@ export function NotesBoard() {
     setCreating(true);
     try {
       const created = await api.createNote({ color: NOTE_COLORS[0], ...(filterId ? { listId: filterId, listIds: [filterId] } : {}) });
-      router.push(`/(app)/note/${created.id}` as Href);
+      router.push(`/(app)/(tabs)/notes/${created.id}` as Href);
     } catch (error) {
       showToast(getErrorMessage(error));
     } finally {
@@ -222,7 +222,7 @@ export function NotesBoard() {
                 .map((note) => {
                   const pinLabel = note.pinned ? t('unpin') : t('pin');
                   return (
-                  <Pressable key={note.id} style={[styles.card, { backgroundColor: note.color }]} onPress={() => router.push(`/(app)/note/${note.id}` as Href)}>
+                  <Pressable key={note.id} style={[styles.card, { backgroundColor: note.color }]} onPress={() => router.push(`/(app)/(tabs)/notes/${note.id}` as Href)}>
                     <View style={styles.cardTop}>
                       <Text style={styles.cardTitle} numberOfLines={3}>
                         {note.title.trim() || t('untitled')}
