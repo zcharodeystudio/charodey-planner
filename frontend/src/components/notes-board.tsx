@@ -12,12 +12,14 @@ import { NameColorForm } from '@/components/name-color-form';
 import { PageSkeleton } from '@/components/ui/skeleton';
 import { Screen } from '@/components/ui/screen';
 import { getErrorMessage } from '@/lib/errors';
+import { useLocale } from '@/store/locale-context';
 import { NOTE_COLORS } from '@/lib/note-colors';
 import { showToast } from '@/lib/toast';
 import { useTheme } from '@/store/theme-context';
 import { colors, radii, spacing } from '@/theme/theme';
 
 export function NotesBoard() {
+  const { t } = useLocale();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ list?: string }>();
@@ -164,7 +166,7 @@ export function NotesBoard() {
     void writeNotesCache(user.id, nextNotes);
     try {
       await api.deleteNoteList(id);
-      showToast('Список удалён');
+      showToast(t('listDeleted'));
     } catch (error) {
       showToast(getErrorMessage(error));
       load();
@@ -189,58 +191,62 @@ export function NotesBoard() {
   };
 
   if (loading && notes.length === 0 && lists.length === 0) return <PageSkeleton />;
+  const emptyCopy = filterId ? t('emptyList') : t('emptyNotes');
 
   return (
     <Screen>
       <View style={styles.top}>
         {filterId ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="Все заметки" onPress={() => router.setParams({ list: '' })} hitSlop={8} style={styles.back}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('allNotes')} onPress={() => router.setParams({ list: '' })} hitSlop={8} style={styles.back}>
             <Ionicons name="chevron-back" size={22} color={colors.text} />
-            <Text style={styles.backText}>Все заметки</Text>
+            <Text style={styles.backText}>{t('allNotes')}</Text>
           </Pressable>
         ) : null}
         <View style={styles.titleRow}>
-          <Text style={styles.heading}>{lists.find((list) => list.id === filterId)?.name || 'Заметки'}</Text>
-          <Pressable accessibilityLabel="Списки" hitSlop={8} onPress={() => router.push('/(app)/(tabs)/note-lists' as Href)} style={styles.iconBtn}>
+          <Text style={styles.heading}>{lists.find((list) => list.id === filterId)?.name || t('notes')}</Text>
+          <Pressable accessibilityLabel={t('lists')} hitSlop={8} onPress={() => router.push('/(app)/(tabs)/note-lists' as Href)} style={styles.iconBtn}>
             <Ionicons name="list-outline" size={22} color={colors.text} />
           </Pressable>
         </View>
       </View>
       <ScrollView contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 72 }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         <Pressable accessibilityRole="button" onPress={() => void createNote()} style={[styles.composer, { borderColor: theme.primaryMuted }]}>
-          <Text style={[styles.composerText, { color: theme.primary }]}>Новая заметка</Text>
+          <Text style={[styles.composerText, { color: theme.primary }]}>{t('newNote')}</Text>
         </Pressable>
-        {visible.length === 0 ? <Text style={styles.empty}>{filterId ? 'В этом списке пока пусто.' : 'Пока пусто. Напишите первую заметку.'}</Text> : null}
+        {visible.length === 0 ? <Text style={styles.empty}>{emptyCopy}</Text> : null}
         <View style={styles.grid}>
           {[0, 1].map((column) => (
             <View key={column} style={styles.column}>
               {visible
                 .filter((_, index) => index % 2 === column)
-                .map((note) => (
+                .map((note) => {
+                  const pinLabel = note.pinned ? t('unpin') : t('pin');
+                  return (
                   <Pressable key={note.id} style={[styles.card, { backgroundColor: note.color }]} onPress={() => router.push(`/(app)/note/${note.id}` as Href)}>
                     <View style={styles.cardTop}>
                       <Text style={styles.cardTitle} numberOfLines={3}>
-                        {note.title.trim() || 'Без названия'}
+                        {note.title.trim() || t('untitled')}
                       </Text>
-                      <Pressable accessibilityLabel={note.pinned ? 'Открепить' : 'Закрепить'} hitSlop={8} onPress={() => void togglePin(note)}>
+                      <Pressable accessibilityLabel={pinLabel} hitSlop={8} onPress={() => void togglePin(note)}>
                         <Ionicons name={note.pinned ? 'pin' : 'pin-outline'} size={16} color={colors.inkMuted} />
                       </Pressable>
-                      <Pressable accessibilityLabel="Удалить заметку" hitSlop={8} onPress={() => setNoteToDelete(note)}>
+                      <Pressable accessibilityLabel={t('deleteNote')} hitSlop={8} onPress={() => setNoteToDelete(note)}>
                         <Ionicons name="trash-outline" size={16} color={colors.inkMuted} />
                       </Pressable>
                     </View>
                     {memberOf(note).length ? <Text style={styles.listName}>{memberOf(note).map((id) => lists.find((item) => item.id === id)?.name).filter(Boolean).join(', ')}</Text> : null}
                     {note.body.trim() ? <Text style={styles.cardBody}>{note.body}</Text> : null}
                   </Pressable>
-                ))}
+                  );
+                })}
             </View>
           ))}
         </View>
       </ScrollView>
       <ConfirmModal
         visible={Boolean(noteToDelete)}
-        title="Удалить заметку?"
-        message="Заметку нельзя будет вернуть."
+        title={t('deleteNoteTitle')}
+        message={t('deleteNoteBody')}
         onClose={() => setNoteToDelete(null)}
         onConfirm={() => {
           const id = noteToDelete?.id;
@@ -253,7 +259,7 @@ export function NotesBoard() {
           if (user?.id) void writeNotesCache(user.id, next);
           void api
             .deleteNote(id)
-            .then(() => showToast('Заметка удалена'))
+            .then(() => showToast(t('noteDeleted')))
             .catch((error) => {
               showToast(getErrorMessage(error));
               load();
@@ -262,8 +268,8 @@ export function NotesBoard() {
       />
       <ConfirmModal
         visible={listToDelete}
-        title="Удалить список?"
-        message="Заметки останутся, просто без этого списка."
+        title={t('deleteListTitle')}
+        message={t('notesStay')}
         onClose={() => setListToDelete(false)}
         onConfirm={() => void removeList()}
       />

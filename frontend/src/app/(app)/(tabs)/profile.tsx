@@ -8,12 +8,15 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Screen } from '@/components/ui/screen';
 import { getErrorMessage } from '@/lib/errors';
+import { localizeMessage } from '@/lib/i18n';
 import { showToast } from '@/lib/toast';
 import { useAuth } from '@/store/auth-context';
+import { useLocale } from '@/store/locale-context';
 import { useTheme } from '@/store/theme-context';
 import { colors, radii, spacing } from '@/theme/theme';
 
 export default function ProfileScreen() {
+  const { t } = useLocale();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { user, logout, rename } = useAuth();
@@ -37,7 +40,7 @@ export default function ProfileScreen() {
   const saveName = async () => {
     const parsed = nameSchema.safeParse(name);
     if (!parsed.success) {
-      setNameError(parsed.error.issues[0]?.message ?? 'Введите имя');
+      setNameError(localizeMessage(parsed.error.issues[0]?.message ?? t('enterName')));
       return;
     }
     if (parsed.data === user?.name) {
@@ -49,7 +52,7 @@ export default function ProfileScreen() {
     try {
       await rename(parsed.data);
       setOpen(false);
-      showToast('Имя сохранено');
+      showToast(t('nameSaved'));
     } catch (error) {
       setNameError(getErrorMessage(error));
     } finally {
@@ -61,9 +64,9 @@ export default function ProfileScreen() {
     <Screen>
       <View style={styles.scroll}>
         <ScrollView contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 72 }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-          <Text style={styles.heading}>Профиль</Text>
+          <Text style={styles.heading}>{t('profile')}</Text>
           <View style={styles.card}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Изменить профиль" onPress={openEditor} style={styles.identity}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('editProfile')} onPress={openEditor} style={styles.identity}>
               <View style={[styles.avatar, { backgroundColor: theme.primaryMuted }]}>
                 <Text style={[styles.initial, { color: theme.primaryPressed }]}>{initial}</Text>
               </View>
@@ -72,7 +75,7 @@ export default function ProfileScreen() {
             </Pressable>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Выйти"
+              accessibilityLabel={t('logOut')}
               hitSlop={8}
               onPress={() => {
                 void logout().then(() => router.replace('/(auth)/welcome' as Href));
@@ -85,10 +88,10 @@ export default function ProfileScreen() {
           <Modal visible={open} transparent animationType="fade" onRequestClose={closeEditor}>
             <Pressable style={styles.backdrop} onPress={closeEditor}>
               <Pressable style={styles.dialog} onPress={() => undefined}>
-                <Text style={styles.dialogTitle}>Профиль</Text>
+                <Text style={styles.dialogTitle}>{t('profile')}</Text>
                 <Text style={styles.email}>{user?.email}</Text>
                 <Input
-                  label="Имя"
+                  label={t('name')}
                   value={name}
                   onChangeText={(value) => {
                     setName(value);
@@ -98,15 +101,15 @@ export default function ProfileScreen() {
                   maxLength={60}
                   autoCapitalize="words"
                 />
-                <Button title="Сохранить" onPress={() => void saveName()} loading={saving} />
+                <Button title={t('save')} onPress={() => void saveName()} loading={saving} />
               </Pressable>
             </Pressable>
           </Modal>
 
           <Pressable accessibilityRole="button" onPress={() => router.push('/(app)/settings' as Href)} style={styles.link}>
             <View style={styles.linkCopy}>
-              <Text style={styles.linkTitle}>Настройки</Text>
-              <Text style={styles.hint}>Уведомления, сортировка и цвет</Text>
+              <Text style={styles.linkTitle}>{t('settings')}</Text>
+              <Text style={styles.hint}>{t('settingsHint')}</Text>
             </View>
             <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
           </Pressable>

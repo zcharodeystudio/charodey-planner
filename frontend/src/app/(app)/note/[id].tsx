@@ -13,21 +13,23 @@ import { PageSkeleton } from '@/components/ui/skeleton';
 import { Screen } from '@/components/ui/screen';
 import { useAndroidBack } from '@/lib/android-back';
 import { getErrorMessage } from '@/lib/errors';
+import { type CopyKey } from '@/lib/i18n';
 import { NOTE_COLORS } from '@/lib/note-colors';
 import { showToast } from '@/lib/toast';
+import { useLocale } from '@/store/locale-context';
 import { useTheme } from '@/store/theme-context';
 import { colors, radii, spacing } from '@/theme/theme';
 
 type Draft = { title: string; color: string; pinned: boolean; blocks: NoteBlock[]; listId: string | null; listIds: string[] };
 
-const ADDITIONS: { type: NoteBlock['type']; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
-  { type: 'text', label: 'Текст', icon: 'document-text-outline' },
-  { type: 'heading', label: 'Заголовок', icon: 'text-outline' },
-  { type: 'bullet', label: 'Маркированный список', icon: 'list' },
-  { type: 'number', label: 'Нумерованный список', icon: 'list-outline' },
-  { type: 'todo', label: 'Туду-лист', icon: 'checkbox-outline' },
-  { type: 'table', label: 'Таблица', icon: 'grid-outline' },
-  { type: 'divider', label: 'Разделитель', icon: 'remove-outline' },
+const ADDITIONS: { type: NoteBlock['type']; label: CopyKey; icon: keyof typeof Ionicons.glyphMap }[] = [
+  { type: 'text', label: 'blockText', icon: 'document-text-outline' },
+  { type: 'heading', label: 'blockHeading', icon: 'text-outline' },
+  { type: 'bullet', label: 'blockBullet', icon: 'list' },
+  { type: 'number', label: 'blockNumber', icon: 'list-outline' },
+  { type: 'todo', label: 'blockTodo', icon: 'checkbox-outline' },
+  { type: 'table', label: 'blockTable', icon: 'grid-outline' },
+  { type: 'divider', label: 'blockDivider', icon: 'remove-outline' },
 ];
 
 const blockId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -61,6 +63,7 @@ function hasContent(draft: Draft) {
 }
 
 export default function NoteScreen() {
+  const { t } = useLocale();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
@@ -208,7 +211,7 @@ export default function NoteScreen() {
     if (timer.current) clearTimeout(timer.current);
     try {
       await api.deleteNote(id);
-      showToast('Заметка удалена');
+      showToast(t('noteDeleted'));
       goBack('/(app)/(tabs)/notes');
     } catch (error) {
       leaving.current = false;
@@ -226,23 +229,24 @@ export default function NoteScreen() {
     schedule({ ...draft, blocks: draft.blocks.filter((block) => block.id !== blockId) });
     setFocusId(previous?.id ?? null);
   };
+  const pinLabel = draft.pinned ? t('unpin') : t('pin');
 
   return (
     <Screen>
       <View style={[styles.page, { backgroundColor: draft.color }]}>
         <View style={styles.top}>
-          <Pressable accessibilityLabel="Назад" disabled={backing} onPress={() => void leave()} hitSlop={12} style={styles.back}>
+          <Pressable accessibilityLabel={t('back')} disabled={backing} onPress={() => void leave()} hitSlop={12} style={styles.back}>
             <Ionicons name="chevron-back" size={26} color={colors.text} />
-            <Text style={styles.backText}>Заметки</Text>
+            <Text style={styles.backText}>{t('notes')}</Text>
           </Pressable>
           <View style={styles.actions}>
-            <Pressable accessibilityLabel="Списки" hitSlop={8} onPress={() => setListsOpen(true)}>
+            <Pressable accessibilityLabel={t('lists')} hitSlop={8} onPress={() => setListsOpen(true)}>
               <Ionicons name="list-outline" size={22} color={colors.ink} />
             </Pressable>
-            <Pressable accessibilityLabel={draft.pinned ? 'Открепить' : 'Закрепить'} disabled={backing} hitSlop={8} onPress={() => schedule({ ...draft, pinned: !draft.pinned })}>
+            <Pressable accessibilityLabel={pinLabel} disabled={backing} hitSlop={8} onPress={() => schedule({ ...draft, pinned: !draft.pinned })}>
               <Ionicons name={draft.pinned ? 'pin' : 'pin-outline'} size={22} color={colors.ink} />
             </Pressable>
-            <Pressable accessibilityLabel="Удалить" disabled={backing} hitSlop={8} onPress={() => setConfirm(true)}>
+            <Pressable accessibilityLabel={t('delete')} disabled={backing} hitSlop={8} onPress={() => setConfirm(true)}>
               <Ionicons name="trash-outline" size={22} color={colors.ink} />
             </Pressable>
           </View>
@@ -265,7 +269,7 @@ export default function NoteScreen() {
             }, 300);
           }}
           onChangeText={(title) => schedule({ ...draft, title: title.slice(0, 200) })}
-          placeholder="Заголовок"
+          placeholder={t('noteTitle')}
           placeholderTextColor={colors.inkMuted}
           maxLength={200}
           underlineColorAndroid="transparent"
@@ -273,7 +277,7 @@ export default function NoteScreen() {
         />
         <View style={styles.colors}>
           {NOTE_COLORS.map((color) => (
-            <Pressable key={color} accessibilityLabel="Цвет заметки" onPress={() => schedule({ ...draft, color })} style={[styles.color, { backgroundColor: color }, draft.color === color && styles.colorOn]} />
+            <Pressable key={color} accessibilityLabel={t('noteColor')} onPress={() => schedule({ ...draft, color })} style={[styles.color, { backgroundColor: color }, draft.color === color && styles.colorOn]} />
           ))}
         </View>
         <NoteToolbar />
@@ -291,7 +295,7 @@ export default function NoteScreen() {
               onFocus={setFocusId}
             />
           ))}
-          <Pressable accessibilityLabel="Добавить блок" disabled={backing} onPress={() => setMenu(true)} style={styles.add}>
+          <Pressable accessibilityLabel={t('addBlock')} disabled={backing} onPress={() => setMenu(true)} style={styles.add}>
             <Ionicons name="add" size={22} color={theme.primary} />
           </Pressable>
         </ScrollView>
@@ -299,7 +303,7 @@ export default function NoteScreen() {
       <Modal visible={menu} transparent animationType="fade" onRequestClose={() => setMenu(false)}>
         <Pressable style={styles.backdrop} onPress={() => setMenu(false)}>
           <Pressable style={[styles.sheet, { paddingBottom: insets.bottom + spacing.xl }]} onPress={() => undefined}>
-            <Text style={styles.sheetTitle}>Добавить</Text>
+            <Text style={styles.sheetTitle}>{t('add')}</Text>
             {ADDITIONS.map((item) => (
               <Pressable
                 key={item.type}
@@ -314,7 +318,7 @@ export default function NoteScreen() {
                 }}
               >
                 <Ionicons name={item.icon} size={20} color={theme.primary} />
-                <Text style={styles.optionText}>{item.label}</Text>
+                <Text style={styles.optionText}>{t(item.label)}</Text>
               </Pressable>
             ))}
           </Pressable>
@@ -323,7 +327,7 @@ export default function NoteScreen() {
       <Modal visible={listsOpen} transparent animationType="slide" onRequestClose={() => setListsOpen(false)}>
         <Pressable style={styles.backdrop} onPress={() => setListsOpen(false)}>
           <Pressable style={[styles.sheet, { paddingBottom: insets.bottom + spacing.lg }]} onPress={() => undefined}>
-            <Text style={styles.sheetTitle}>Списки</Text>
+            <Text style={styles.sheetTitle}>{t('lists')}</Text>
             <ScrollView style={styles.listPicker}>
               {noteLists.map((list) => {
                 const on = draft.listIds.includes(list.id);
@@ -345,15 +349,15 @@ export default function NoteScreen() {
             </ScrollView>
             <Pressable onPress={() => { setListsOpen(false); router.push('/(app)/(tabs)/note-lists?create=1' as Href); }} style={styles.option}>
               <Ionicons name="add" size={20} color={theme.primary} />
-              <Text style={[styles.optionText, { color: theme.primary }]}>Создать список</Text>
+              <Text style={[styles.optionText, { color: theme.primary }]}>{t('createList')}</Text>
             </Pressable>
           </Pressable>
         </Pressable>
       </Modal>
       <ConfirmModal
         visible={confirm}
-        title="Удалить заметку?"
-        message="Заметку нельзя будет вернуть."
+        title={t('deleteNoteTitle')}
+        message={t('deleteNoteBody')}
         onClose={() => setConfirm(false)}
         onConfirm={() => {
           setConfirm(false);
@@ -383,6 +387,7 @@ function NoteBlockView({
   onFocus: (id: string | null) => void;
   onArm: () => void;
 }) {
+  const { t } = useLocale();
   const theme = useTheme();
   const dropping = useRef(false);
   const itemRefs = useRef<Record<string, TextInput | null>>({});
@@ -433,7 +438,7 @@ function NoteBlockView({
   }, [block.id, block.type, focusId, focusTick]);
   if (block.type === 'divider') {
     return (
-        <Pressable accessibilityLabel="Удалить разделитель" onPress={onRemove} style={styles.blockRow}>
+        <Pressable accessibilityLabel={t('deleteDivider')} onPress={onRemove} style={styles.blockRow}>
         <View style={styles.divider} />
       </Pressable>
     );
@@ -461,7 +466,7 @@ function NoteBlockView({
           onKeyPress={(event) => {
             if (event.nativeEvent.key === 'Backspace' && !block.text) onRemove();
           }}
-          placeholder="Заголовок"
+          placeholder={t('noteTitle')}
           placeholderTextColor={colors.inkMuted}
           maxLength={200}
           ref={inputRef}
@@ -491,7 +496,7 @@ function NoteBlockView({
                       if (event.nativeEvent.key === 'Backspace' && !column && !blockHasData(block)) onRemove();
                     }}
                     maxLength={80}
-                    placeholder="Столбец"
+                    placeholder={t('column')}
                     placeholderTextColor={colors.inkMuted}
                     style={[styles.cell, styles.headCell]}
                   />
@@ -518,10 +523,10 @@ function NoteBlockView({
         </View>
         <View style={styles.tableActions}>
           <Pressable onPress={() => onChange({ ...block, rows: [...block.rows, block.columns.map(() => '')] })}>
-            <Text style={[styles.action, { color: theme.primary }]}>+ строка</Text>
+            <Text style={[styles.action, { color: theme.primary }]}>{t('addRow')}</Text>
           </Pressable>
           <Pressable onPress={() => onChange({ ...block, columns: [...block.columns, ''], rows: block.rows.map((row) => [...row, '']) })}>
-            <Text style={[styles.action, { color: theme.primary }]}>+ столбец</Text>
+            <Text style={[styles.action, { color: theme.primary }]}>{t('addColumn')}</Text>
           </Pressable>
         </View>
       </View>
@@ -599,7 +604,7 @@ function NoteBlockView({
                 placeItem(id, 'start');
                 onChange({ ...block, items });
               }}
-              placeholder="Пункт"
+              placeholder={t('item')}
               placeholderTextColor={colors.inkMuted}
               maxLength={2000}
               returnKeyType="next"
@@ -615,7 +620,7 @@ function NoteBlockView({
             onChange({ ...block, items: [...block.items, { id, text: '', done: false }] });
           }}
         >
-          <Text style={[styles.action, { color: theme.primary }]}>+ пункт</Text>
+          <Text style={[styles.action, { color: theme.primary }]}>{t('addItem')}</Text>
         </Pressable>
       </View>
     </View>
@@ -623,6 +628,7 @@ function NoteBlockView({
 }
 
 function ItemGrip({ index, onMove }: { index: number; onMove: (from: number, to: number) => void }) {
+  const { t } = useLocale();
   const indexRef = useRef(index);
   indexRef.current = index;
   const armed = useRef(false);
@@ -640,7 +646,7 @@ function ItemGrip({ index, onMove }: { index: number; onMove: (from: number, to:
     }),
   ).current;
   return (
-    <View accessibilityLabel="Перетащить пункт" {...pan.panHandlers} style={styles.grip}>
+    <View accessibilityLabel={t('dragItem')} {...pan.panHandlers} style={styles.grip}>
       <Ionicons name="reorder-three" size={18} color={colors.textSecondary} />
     </View>
   );

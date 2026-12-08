@@ -3,6 +3,7 @@ import { router, Tabs, usePathname } from 'expo-router';
 import { useEffect } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { rememberTab } from '@/lib/last-tab';
+import { useLocale } from '@/store/locale-context';
 import { usePlanner } from '@/store/planner-context';
 import { useTheme } from '@/store/theme-context';
 import { colors } from '@/theme/theme';
@@ -10,6 +11,7 @@ import { colors } from '@/theme/theme';
 export default function TabsLayout() {
   const insets = useSafeAreaInsets();
   const theme = useTheme();
+  const { t } = useLocale();
   const planner = usePlanner();
   const pathname = usePathname();
 
@@ -41,7 +43,7 @@ export default function TabsLayout() {
           },
         }}
         options={{
-          title: 'Задачи',
+          title: t('tasks'),
           tabBarIcon: ({ color, size }) => <Ionicons name="checkbox-outline" size={size} color={color} />,
         }}
       />
@@ -53,14 +55,14 @@ export default function TabsLayout() {
           },
         }}
         options={{
-          title: 'Заметки',
+          title: t('notes'),
           tabBarIcon: ({ color, size }) => <Ionicons name="document-text-outline" size={size} color={color} />,
         }}
       />
       <Tabs.Screen
         name="profile"
         options={{
-          title: 'Профиль',
+          title: t('profile'),
           tabBarIcon: ({ color, size }) => <Ionicons name="person-outline" size={size} color={color} />,
         }}
       />

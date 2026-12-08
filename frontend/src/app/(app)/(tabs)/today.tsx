@@ -9,30 +9,48 @@ import { PeriodSheet } from '@/components/period-sheet';
 import { TaskList } from '@/components/task-list';
 import { Screen } from '@/components/ui/screen';
 import { formatDayLabel, formatLongDate, todayISO, type ViewRange } from '@/lib/dates';
+import { t } from '@/lib/i18n';
 import { useAndroidBack } from '@/lib/android-back';
+import { useLocale } from '@/store/locale-context';
 import { useSelectedDate } from '@/store/date-context';
 import { SORTS, usePlanner, type TaskLayout, type TaskScope } from '@/store/planner-context';
 import { useTheme } from '@/store/theme-context';
 import { colors, radii, spacing } from '@/theme/theme';
 
-const FILTERS: Array<{ kind: 'range'; id: ViewRange; label: string } | { kind: 'scope'; id: Exclude<TaskScope, 'all'>; label: string }> = [
-  { kind: 'range', id: 'all', label: 'Все' },
-  { kind: 'range', id: 'day', label: 'Сегодня' },
-  { kind: 'range', id: 'week', label: 'Неделя' },
-  { kind: 'range', id: 'month', label: 'Месяц' },
-  { kind: 'range', id: 'custom', label: 'Настроить' },
-  { kind: 'scope', id: 'favorites', label: 'Избранное' },
-  { kind: 'scope', id: 'overdue', label: 'Просроченные' },
-  { kind: 'scope', id: 'untimed', label: 'Бессрочные' },
+const FILTERS: Array<{ kind: 'range'; id: ViewRange } | { kind: 'scope'; id: Exclude<TaskScope, 'all'> }> = [
+  { kind: 'range', id: 'all' },
+  { kind: 'range', id: 'day' },
+  { kind: 'range', id: 'week' },
+  { kind: 'range', id: 'month' },
+  { kind: 'range', id: 'custom' },
+  { kind: 'scope', id: 'favorites' },
+  { kind: 'scope', id: 'overdue' },
+  { kind: 'scope', id: 'untimed' },
 ];
 
-const LAYOUTS: { id: TaskLayout; label: string }[] = [
-  { id: 'list', label: 'Списком' },
-  { id: 'dates', label: 'По датам' },
-  { id: 'calendar', label: 'Календарь' },
-];
+const LAYOUTS: { id: TaskLayout }[] = [{ id: 'list' }, { id: 'dates' }, { id: 'calendar' }];
+
+function filterLabel(item: (typeof FILTERS)[number]) {
+  if (item.kind === 'scope') {
+    if (item.id === 'favorites') return t('favorites');
+    if (item.id === 'overdue') return t('overdue');
+    return t('untimed');
+  }
+  if (item.id === 'all') return t('all');
+  if (item.id === 'day') return t('today');
+  if (item.id === 'week') return t('week');
+  if (item.id === 'month') return t('month');
+  return t('custom');
+}
+
+function layoutLabel(id: TaskLayout) {
+  if (id === 'dates') return t('layoutDates');
+  if (id === 'calendar') return t('layoutCalendar');
+  return t('layoutList');
+}
 
 export default function TodayScreen() {
+  const { t } = useLocale();
   const theme = useTheme();
   const planner = usePlanner();
   const { date, setDate } = useSelectedDate();
@@ -83,26 +101,26 @@ export default function TodayScreen() {
   const listName = lists.find((list) => list.id === planner.listId)?.name;
   const period =
     planner.scope === 'favorites'
-      ? 'Избранное'
+      ? t('favorites')
       : planner.scope === 'overdue'
-        ? 'Просроченные'
+        ? t('overdue')
         : planner.scope === 'untimed'
-          ? 'Бессрочные'
+          ? t('untimed')
           : planner.range === 'all'
-            ? 'Все'
+            ? t('all')
             : planner.range === 'week'
-              ? 'Неделя'
+              ? t('week')
               : planner.range === 'month'
-                ? 'Месяц'
+                ? t('month')
                 : planner.range === 'custom' && planner.rangeFrom && planner.rangeTo && planner.rangeFrom !== planner.rangeTo
                   ? `${formatLongDate(planner.rangeFrom)} — ${formatLongDate(planner.rangeTo)}`
                   : planner.range === 'custom' && planner.rangeFrom
                     ? formatDayLabel(planner.rangeFrom)
                     : planner.range === 'custom'
-                      ? 'Настроить'
-                      : 'Сегодня';
+                      ? t('custom')
+                      : t('today');
   const title =
-    planner.scope === 'favorites' ? 'Избранное' : planner.scope === 'overdue' ? 'Просроченные' : planner.scope === 'untimed' ? 'Бессрочные' : listName || 'Задачи';
+    planner.scope === 'favorites' ? t('favorites') : planner.scope === 'overdue' ? t('overdue') : planner.scope === 'untimed' ? t('untimed') : listName || t('tasks');
 
   return (
     <Screen>
@@ -111,7 +129,7 @@ export default function TodayScreen() {
           {planner.listId ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Все списки"
+              accessibilityLabel={t('allLists')}
               onPress={() => {
                 planner.apply({ listId: null, scope: 'all' });
                 leaveTo(() => router.navigate('/(app)/(tabs)/lists' as Href));
@@ -120,30 +138,30 @@ export default function TodayScreen() {
               style={styles.back}
             >
               <Ionicons name="chevron-back" size={22} color={colors.text} />
-              <Text style={styles.backText}>Все списки</Text>
+              <Text style={styles.backText}>{t('allLists')}</Text>
             </Pressable>
           ) : null}
           <Text style={styles.title} numberOfLines={1}>
             {title}
           </Text>
           <View style={styles.periodRow}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Период" onPress={() => setPeriodOpen(true)} style={styles.periodBtn}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('period')} onPress={() => setPeriodOpen(true)} style={styles.periodBtn}>
               <Text style={[styles.periodText, { color: theme.primaryPressed }]} numberOfLines={1}>
                 {period}
               </Text>
               <Ionicons name="chevron-down" size={16} color={theme.primaryPressed} />
             </Pressable>
             {planner.scope === 'all' && planner.range === 'custom' ? (
-              <Pressable accessibilityRole="button" accessibilityLabel="Календарь" onPress={() => setCalendar(true)} hitSlop={8} style={styles.iconBtn}>
+              <Pressable accessibilityRole="button" accessibilityLabel={t('calendar')} onPress={() => setCalendar(true)} hitSlop={8} style={styles.iconBtn}>
                 <Ionicons name="calendar-outline" size={22} color={colors.text} />
               </Pressable>
             ) : null}
           </View>
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel="Списки" onPress={() => router.navigate('/(app)/(tabs)/lists' as Href)} hitSlop={8} style={styles.iconBtn}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('lists')} onPress={() => router.navigate('/(app)/(tabs)/lists' as Href)} hitSlop={8} style={styles.iconBtn}>
           <Ionicons name="list-outline" size={22} color={colors.text} />
         </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="Ещё" onPress={() => setMenu(true)} hitSlop={8} style={styles.iconBtn}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('more')} onPress={() => setMenu(true)} hitSlop={8} style={styles.iconBtn}>
           <Ionicons name="ellipsis-vertical" size={22} color={colors.text} />
         </Pressable>
       </View>
@@ -154,6 +172,7 @@ export default function TodayScreen() {
           <View style={[styles.dropdown, { marginTop: insets.top + 72 }]}>
             {FILTERS.map((item) => {
               const active = item.kind === 'scope' ? planner.scope === item.id : planner.scope === 'all' && planner.range === item.id;
+              const label = filterLabel(item);
               return (
                 <Pressable
                   key={item.id}
@@ -167,7 +186,7 @@ export default function TodayScreen() {
                   }}
                   style={[styles.dropdownItem, active && { backgroundColor: theme.primaryMuted }]}
                 >
-                  <Text style={[styles.dropdownText, active && { color: theme.primaryPressed }]}>{item.label}</Text>
+                  <Text style={[styles.dropdownText, active && { color: theme.primaryPressed }]}>{label}</Text>
                 </Pressable>
               );
             })}
@@ -177,7 +196,7 @@ export default function TodayScreen() {
       <Modal visible={menu} transparent animationType="fade" onRequestClose={() => setMenu(false)}>
         <Pressable style={styles.backdrop} onPress={() => setMenu(false)}>
           <View style={[styles.dropdown, styles.menuDrop, { marginTop: insets.top + 8 }]}>
-            <Text style={styles.menuLabel}>Сортировка</Text>
+            <Text style={styles.menuLabel}>{t('sort')}</Text>
             {SORTS.map((item) => {
               const active = pending === item.id || (!pending && planner.sort === item.id);
               return (
@@ -195,13 +214,14 @@ export default function TodayScreen() {
                   }}
                   style={[styles.dropdownItem, active && { backgroundColor: theme.primaryMuted }, pending !== null && pending !== item.id && styles.dimmed]}
                 >
-                  <Text style={[styles.dropdownText, active && { color: theme.primaryPressed }]}>{item.label}</Text>
+                  <Text style={[styles.dropdownText, active && { color: theme.primaryPressed }]}>{item.id === 'important' ? t('sortImportant') : t('sortTime')}</Text>
                 </Pressable>
               );
             })}
-            <Text style={styles.menuLabel}>Как показать</Text>
+            <Text style={styles.menuLabel}>{t('howToShow')}</Text>
             {LAYOUTS.map((item) => {
               const active = pending === item.id || (!pending && planner.layout === item.id);
+              const label = layoutLabel(item.id);
               return (
                 <Pressable
                   key={item.id}
@@ -217,7 +237,7 @@ export default function TodayScreen() {
                   }}
                   style={[styles.dropdownItem, active && { backgroundColor: theme.primaryMuted }, pending !== null && pending !== item.id && styles.dimmed]}
                 >
-                  <Text style={[styles.dropdownText, active && { color: theme.primaryPressed }]}>{item.label}</Text>
+                  <Text style={[styles.dropdownText, active && { color: theme.primaryPressed }]}>{label}</Text>
                 </Pressable>
               );
             })}

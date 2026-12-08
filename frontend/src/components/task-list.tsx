@@ -12,10 +12,12 @@ import { WhenSheet } from '@/components/when-sheet';
 import { datePresets, formatDayLabel, isOverdue, rangeBounds, todayISO, type ViewRange } from '@/lib/dates';
 import { completeTask, skipOccurrence } from '@/lib/recurrence';
 import { getErrorMessage } from '@/lib/errors';
+import { t } from '@/lib/i18n';
 import { cancelTaskReminder, syncTaskReminder } from '@/lib/notifications';
 import { peekLatestTasks, peekTasksCache, readLatestTasks, readTasksCache, sameLists, sameTasks, setActiveTaskView, subscribePlannerCache, writeTasksCache } from '@/lib/planner-cache';
 import { showToast } from '@/lib/toast';
 import { useAuth } from '@/store/auth-context';
+import { useLocale } from '@/store/locale-context';
 import { usePlanner, SORTS, type SortMode, type TaskScope } from '@/store/planner-context';
 import { useSelectedDate } from '@/store/date-context';
 import { useTheme } from '@/store/theme-context';
@@ -63,6 +65,7 @@ function normalize(task: Task): Task {
 }
 
 export function TaskList({ date, tools = false }: { date: string; tools?: boolean }) {
+  const { locale } = useLocale();
   const theme = useTheme();
   const { setDate } = useSelectedDate();
   const [calendarMode, setCalendarMode] = useState<'week' | 'month'>('week');
@@ -220,7 +223,7 @@ export function TaskList({ date, tools = false }: { date: string; tools?: boolea
         groupByDate: tools ? planner.layout === 'dates' : false,
         range: tools ? planner.range : 'day',
       }),
-    [bounds, planner, tasks, tools],
+    [bounds, locale, planner, tasks, tools],
   );
 
   const shownRows = useMemo(() => {
@@ -314,7 +317,7 @@ export function TaskList({ date, tools = false }: { date: string; tools?: boolea
           const replaced = current.map((item) => (item.id === done.id ? done : item));
           return spawned ? [...replaced, spawned] : replaced;
         });
-        showToast(spawned ? 'Готово. Следующий повтор создан' : 'Готово');
+        showToast(spawned ? t('repeatCreated') : t('done'));
         return;
       }
       const saved = normalize(await api.updateTask(task.id, { done: next }));
@@ -361,7 +364,7 @@ export function TaskList({ date, tools = false }: { date: string; tools?: boolea
     );
     try {
       await api.updateTask(task.id, { favorite: next });
-      showToast(next ? 'В избранном' : 'Убрано из избранного');
+      showToast(next ? t('inFavorites') : t('removedFavorites'));
     } catch (err) {
       publish((current) => (current.some((item) => item.id === task.id) ? current.map((item) => (item.id === task.id ? task : item)) : [task, ...current]));
       showToast(getErrorMessage(err));
@@ -389,7 +392,7 @@ export function TaskList({ date, tools = false }: { date: string; tools?: boolea
           }),
         ),
       );
-      if (moved) showToast('Дата изменена');
+      if (moved) showToast(t('dateChanged'));
     } catch (err) {
       showToast(getErrorMessage(err));
       void load('refresh');
@@ -420,7 +423,7 @@ export function TaskList({ date, tools = false }: { date: string; tools?: boolea
       publish((current) => [...current, created]);
       setDraft('');
       setQuick(false);
-      showToast('Задача добавлена');
+      showToast(t('taskAdded'));
     } catch (err) {
       showToast(getErrorMessage(err));
     } finally {
@@ -434,13 +437,13 @@ export function TaskList({ date, tools = false }: { date: string; tools?: boolea
       const skipped = await skipOccurrence(task);
       if (skipped) {
         publish((current) => current.map((item) => (item.id === task.id ? normalize(skipped) : item)));
-        showToast('Этот день пропущен');
+        showToast(t('daySkipped'));
         return;
       }
       publish((current) => current.filter((item) => item.id !== task.id));
       await api.deleteTask(task.id);
       await cancelTaskReminder(task.id);
-      showToast('Задача удалена');
+      showToast(t('taskDeleted'));
     } catch (err) {
       setSwipeKey((value) => value + 1);
       showToast(getErrorMessage(err));
@@ -536,8 +539,8 @@ export function TaskList({ date, tools = false }: { date: string; tools?: boolea
       {tools && planner.sort === 'important' ? (
         <View style={styles.badgeRow}>
           <View style={[styles.badge, { backgroundColor: theme.primaryMuted }]}>
-            <Text style={[styles.badgeText, { color: theme.primaryPressed }]}>По важности</Text>
-            <Pressable accessibilityLabel="По времени" hitSlop={8} onPress={() => planner.setSort('time')}>
+            <Text style={[styles.badgeText, { color: theme.primaryPressed }]}>{t('sortImportant')}</Text>
+            <Pressable accessibilityLabel={t('byTime')} hitSlop={8} onPress={() => planner.setSort('time')}>
               <Ionicons name="close" size={16} color={theme.primaryPressed} />
             </Pressable>
           </View>
@@ -577,11 +580,9 @@ export function TaskList({ date, tools = false }: { date: string; tools?: boolea
           {error ? <Text style={styles.error}>{error}</Text> : null}
           {rows.length === 0 && !error ? (
             <View style={styles.empty}>
-              <Text style={styles.emptyTitle}>Задач нет</Text>
+              <Text style={styles.emptyTitle}>{t('noTasks')}</Text>
               <Text style={styles.emptyText}>
-                {tools && planner.scope === 'untimed'
-                  ? 'Нажмите плюс справа внизу, чтобы добавить бессрочную задачу.'
-                  : 'Нажмите плюс справа внизу, чтобы добавить задачу.'}
+                {tools && planner.scope === 'untimed' ? t('emptyUntimed') : t('emptyTasks')}
               </Text>
             </View>
           ) : null}
@@ -612,7 +613,7 @@ export function TaskList({ date, tools = false }: { date: string; tools?: boolea
                       <Text style={styles.section}>{`${row.title} (${row.count})`}</Text>
                     </Pressable>
                     <Pressable
-                      accessibilityLabel={`Добавить задачу на ${row.title}`}
+                      accessibilityLabel={t('addTaskOn', { day: row.title })}
                       hitSlop={8}
                       onPress={() => {
                         setQuickDate(row.day === 'undated' ? todayISO() : row.day);
@@ -683,7 +684,7 @@ export function TaskList({ date, tools = false }: { date: string; tools?: boolea
               })}
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Дата"
+                accessibilityLabel={t('date')}
                 onPressIn={() => {
                   ignoreHide.current = true;
                 }}
@@ -705,7 +706,7 @@ export function TaskList({ date, tools = false }: { date: string; tools?: boolea
                 value={draft}
                 onChangeText={setDraft}
                 onSubmitEditing={() => void submitQuick()}
-                placeholder="Новая задача"
+                placeholder={t('newTaskPlaceholder')}
                 placeholderTextColor={colors.inkMuted}
                 returnKeyType="done"
                 editable={!savingQuick}
@@ -714,7 +715,7 @@ export function TaskList({ date, tools = false }: { date: string; tools?: boolea
             ) : null}
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={quick ? 'Добавить задачу' : 'Создать задачу'}
+              accessibilityLabel={quick ? t('addTask') : t('createTask')}
               onPress={() => {
                 if (!quick) {
                   setQuickDate(todayISO());
@@ -825,7 +826,7 @@ function groupedRows(tasks: Task[], planner: { sort: SortMode; newOnTop: boolean
   let index = 0;
   for (const day of [...groups.keys()].sort()) {
     const dayTasks = sortTasks(groups.get(day) ?? [], planner.sort, planner.newOnTop, planner.manualDays.includes(day));
-    rows.push({ kind: 'header', key: day, title: day === 'undated' ? 'Без даты' : formatDayLabel(day), day, count: dayTasks.length });
+    rows.push({ kind: 'header', key: day, title: day === 'undated' ? t('undated') : formatDayLabel(day), day, count: dayTasks.length });
     index = appendTasks(rows, dayTasks, day, index);
   }
   return rows;

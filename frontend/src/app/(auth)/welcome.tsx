@@ -2,17 +2,19 @@ import { Href, router } from 'expo-router';
 import { Image, StyleSheet, View } from 'react-native';
 import { AuthScreen } from '@/components/auth-screen';
 import { Button } from '@/components/ui/button';
+import { useLocale } from '@/store/locale-context';
 import { radii, spacing } from '@/theme/theme';
 
 export default function WelcomeScreen() {
+  const { t } = useLocale();
   return (
     <AuthScreen
-      title="Чародей"
-      subtitle="Планировщик задач на каждый день. Создавайте дела, открывайте их по датам и ставьте напоминания."
+      title={t('appName')}
+      subtitle={t('welcomeSubtitle')}
       footer={
         <View style={styles.footer}>
-          <Button title="Создать аккаунт" onPress={() => router.push('/(auth)/register' as Href)} />
-          <Button title="У меня уже есть аккаунт" variant="secondary" onPress={() => router.push('/(auth)/login' as Href)} />
+          <Button title={t('createAccount')} onPress={() => router.push('/(auth)/register' as Href)} />
+          <Button title={t('haveAccount')} variant="secondary" onPress={() => router.push('/(auth)/login' as Href)} />
         </View>
       }
     >

@@ -3,6 +3,7 @@ import { Modal, Pressable, StyleSheet, Text, View, type GestureResponderEvent } 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MonthCalendar } from '@/components/month-calendar';
 import { datePresets, formatLongDate, parseISODate, todayISO } from '@/lib/dates';
+import { useLocale } from '@/store/locale-context';
 import { useTheme } from '@/store/theme-context';
 import { colors, radii, spacing } from '@/theme/theme';
 
@@ -32,6 +33,7 @@ export function WhenSheet({
   onClear?: () => void;
   requireTime?: boolean;
 }) {
+  const { t } = useLocale();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const [page, setPage] = useState<'date' | 'time'>('date');
@@ -41,6 +43,7 @@ export function WhenSheet({
   const [minute, setMinute] = useState(0);
   const selected = parseISODate(draftDate);
   const clock = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+  const clockHint = clockMode === 'hour' ? t('pickHour') : t('pickMinute');
 
   const open = () => {
     const nextDate = date ?? todayISO();
@@ -110,7 +113,7 @@ export function WhenSheet({
                   }}
                   style={styles.action}
                 >
-                  <Text style={styles.actionText}>Без даты</Text>
+                  <Text style={styles.actionText}>{t('noDate')}</Text>
                 </Pressable>
                 <Pressable
                   onPress={() => {
@@ -119,7 +122,7 @@ export function WhenSheet({
                   }}
                   style={[styles.action, { backgroundColor: theme.primary }]}
                 >
-                  <Text style={[styles.actionText, { color: theme.onPrimary }]}>Сохранить</Text>
+                  <Text style={[styles.actionText, { color: theme.onPrimary }]}>{t('save')}</Text>
                 </Pressable>
               </View>
             </>
@@ -129,7 +132,7 @@ export function WhenSheet({
               <View style={styles.digital}>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Часы"
+                  accessibilityLabel={t('hours')}
                   onPress={() => setClockMode('hour')}
                   style={[styles.digitalPart, clockMode === 'hour' && { backgroundColor: theme.primaryMuted }]}
                 >
@@ -138,14 +141,14 @@ export function WhenSheet({
                 <Text style={styles.digitalColon}>:</Text>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Минуты"
+                  accessibilityLabel={t('minutes')}
                   onPress={() => setClockMode('minute')}
                   style={[styles.digitalPart, clockMode === 'minute' && { backgroundColor: theme.primaryMuted }]}
                 >
                   <Text style={[styles.digitalText, clockMode === 'minute' && { color: theme.primary }]}>{String(minute).padStart(2, '0')}</Text>
                 </Pressable>
               </View>
-              <Text style={styles.hint}>{clockMode === 'hour' ? 'Выберите час' : 'Выберите минуты'}</Text>
+              <Text style={styles.hint}>{clockHint}</Text>
               <ClockFace
                 mode={clockMode}
                 hour={hour}
@@ -158,15 +161,15 @@ export function WhenSheet({
               />
               <View style={styles.actions}>
                 <Pressable onPress={() => setPage('date')} style={styles.action}>
-                  <Text style={styles.actionText}>Назад</Text>
+                  <Text style={styles.actionText}>{t('back')}</Text>
                 </Pressable>
                 <Pressable onPress={() => onApply(draftDate, clock)} style={[styles.action, { backgroundColor: theme.primary }]}>
-                  <Text style={[styles.actionText, { color: theme.onPrimary }]}>Сохранить</Text>
+                  <Text style={[styles.actionText, { color: theme.onPrimary }]}>{t('save')}</Text>
                 </Pressable>
               </View>
               {requireTime ? null : (
                 <Pressable onPress={() => onApply(draftDate, null)}>
-                  <Text style={[styles.clear, { color: theme.primary }]}>Без времени</Text>
+                  <Text style={[styles.clear, { color: theme.primary }]}>{t('noTime')}</Text>
                 </Pressable>
               )}
             </>

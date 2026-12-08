@@ -3,11 +3,13 @@ import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MonthCalendar } from '@/components/month-calendar';
 import { formatLongDate, parseISODate } from '@/lib/dates';
+import { useLocale } from '@/store/locale-context';
 import { useSelectedDate } from '@/store/date-context';
 import { usePlanner } from '@/store/planner-context';
 import { colors, radii, spacing } from '@/theme/theme';
 
 export function PeriodSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+  const { t } = useLocale();
   const planner = usePlanner();
   const { date, setDate } = useSelectedDate();
   const insets = useSafeAreaInsets();
@@ -65,18 +67,18 @@ export function PeriodSheet({ visible, onClose }: { visible: boolean; onClose: (
   };
 
   const rangeText = start
-    ? `${formatLongDate(start)} — выберите конец или закройте`
+    ? t('pickRangeEnd', { start: formatLongDate(start) })
     : from && to && from !== to
       ? `${formatLongDate(from)} — ${formatLongDate(to)}`
       : from
         ? formatLongDate(from)
-        : 'Выберите день или промежуток';
+        : t('pickDayOrRange');
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={close}>
       <Pressable style={styles.backdrop} onPress={close}>
         <Pressable style={[styles.panel, { marginTop: insets.top + 12 }]} onPress={() => undefined}>
-          <Text style={styles.heading}>Настроить</Text>
+          <Text style={styles.heading}>{t('custom')}</Text>
           <Text style={styles.range}>{rangeText}</Text>
           <MonthCalendar
             embedded

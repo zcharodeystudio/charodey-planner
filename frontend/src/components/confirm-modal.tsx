@@ -1,5 +1,6 @@
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button } from '@/components/ui/button';
+import { useLocale } from '@/store/locale-context';
 import { colors, radii, spacing } from '@/theme/theme';
 
 type ConfirmModalProps = {
@@ -15,17 +16,19 @@ export function ConfirmModal({
   visible,
   title,
   message,
-  confirmTitle = 'Удалить',
+  confirmTitle,
   onConfirm,
   onClose,
 }: ConfirmModalProps) {
+  const { t } = useLocale();
+  const action = confirmTitle || t('delete');
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose}>
         <Pressable style={styles.card} onPress={() => undefined}>
           <Text style={styles.title}>{title}</Text>
           <Text style={styles.message}>{message}</Text>
-          <Button title={confirmTitle} variant="danger" onPress={onConfirm} />
+          <Button title={action} variant="danger" onPress={onConfirm} />
         </Pressable>
       </Pressable>
     </Modal>

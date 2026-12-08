@@ -3,6 +3,7 @@ import { Modal, Pressable, StyleSheet, View, useWindowDimensions } from 'react-n
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { hexToHsv, hsvToHex } from '@/lib/color';
+import { useLocale } from '@/store/locale-context';
 import { colors, radii } from '@/theme/theme';
 
 const SIZE = 200;
@@ -62,6 +63,7 @@ export function PaletteButton({
   onOpenChange: (open: boolean) => void;
   onColor: (color: string) => void;
 }) {
+  const { t } = useLocale();
   const ref = useRef<View>(null);
   const [anchor, setAnchor] = useState<Anchor | null>(null);
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
@@ -79,7 +81,7 @@ export function PaletteButton({
       <View ref={ref} collapsable={false}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Палитра цвета"
+          accessibilityLabel={t('palette')}
           accessibilityState={{ expanded: open }}
           onPress={() => onOpenChange(!open)}
           hitSlop={6}
@@ -90,7 +92,7 @@ export function PaletteButton({
       </View>
       <Modal visible={Boolean(frame)} transparent statusBarTranslucent animationType="fade" onRequestClose={() => onOpenChange(false)}>
         <View style={styles.overlay}>
-          <Pressable accessibilityLabel="Закрыть палитру" style={[StyleSheet.absoluteFill, styles.backdrop]} onPress={() => onOpenChange(false)} />
+          <Pressable accessibilityLabel={t('closePalette')} style={[StyleSheet.absoluteFill, styles.backdrop]} onPress={() => onOpenChange(false)} />
           {frame ? (
             <View style={[styles.popover, frame]}>
               <ColorWheel color={color} onChange={onColor} />
@@ -103,6 +105,7 @@ export function PaletteButton({
 }
 
 export function ColorWheel({ color, onChange }: { color: string; onChange: (color: string) => void }) {
+  const { t } = useLocale();
   const pick = (x: number, y: number) => {
     const next = colorAt(x, y);
     if (next) onChange(next);
@@ -117,7 +120,7 @@ export function ColorWheel({ color, onChange }: { color: string; onChange: (colo
 
   return (
     <View
-      accessibilityLabel="Круг цвета"
+      accessibilityLabel={t('colorWheel')}
       onStartShouldSetResponder={() => true}
       onMoveShouldSetResponder={() => true}
       onResponderGrant={(event) => pick(event.nativeEvent.locationX, event.nativeEvent.locationY)}

@@ -11,12 +11,14 @@ import { useAndroidBack } from '@/lib/android-back';
 import { Screen } from '@/components/ui/screen';
 import { useTheme } from '@/store/theme-context';
 import { getErrorMessage } from '@/lib/errors';
+import { useLocale } from '@/store/locale-context';
 import { completeTask, skipOccurrence } from '@/lib/recurrence';
 import { cancelTaskReminder, syncTaskReminder } from '@/lib/notifications';
 import { showToast } from '@/lib/toast';
 import { colors, spacing } from '@/theme/theme';
 
 export default function FavoritesScreen() {
+  const { t } = useLocale();
   const theme = useTheme();
   const { user } = useAuth();
   const stored = user?.id ? peekTasksCache(user.id, 'favorites') : null;
@@ -142,7 +144,7 @@ export default function FavoritesScreen() {
       const skipped = await skipOccurrence(task);
       if (skipped) {
         publish((current) => current.map((item) => (item.id === task.id ? skipped : item)));
-        showToast('Этот день пропущен');
+        showToast(t('daySkipped'));
         return;
       }
       publish((current) => current.filter((item) => item.id !== task.id));
@@ -156,17 +158,17 @@ export default function FavoritesScreen() {
   return (
     <Screen>
       <View style={styles.top}>
-        <BackButton label="Назад" fallback="/(app)/(tabs)/today" />
+        <BackButton label={t('back')} fallback="/(app)/(tabs)/today" />
       </View>
-      <Text style={styles.heading}>Избранное</Text>
+      <Text style={styles.heading}>{t('favorites')}</Text>
       {loading && tasks.length === 0 ? (
         <ActivityIndicator color={theme.primary} style={styles.loader} />
       ) : (
         <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
           {tasks.length === 0 ? (
             <View style={styles.empty}>
-              <Text style={styles.emptyTitle}>Пока пусто</Text>
-              <Text style={styles.emptyText}>Нажмите звёздочку на задаче, и она появится здесь.</Text>
+              <Text style={styles.emptyTitle}>{t('emptyFavorites')}</Text>
+              <Text style={styles.emptyText}>{t('emptyFavoritesHint')}</Text>
             </View>
           ) : null}
           {tasks.map((task) => (

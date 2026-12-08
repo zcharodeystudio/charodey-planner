@@ -6,10 +6,7 @@ export type SortMode = 'time' | 'important' | null;
 export type TaskScope = 'all' | 'favorites' | 'overdue' | 'untimed';
 export type TaskLayout = 'list' | 'dates' | 'calendar';
 
-export const SORTS: { id: Exclude<SortMode, null>; label: string }[] = [
-  { id: 'time', label: 'По времени' },
-  { id: 'important', label: 'По важности' },
-];
+export const SORTS: { id: Exclude<SortMode, null> }[] = [{ id: 'time' }, { id: 'important' }];
 
 type PlannerPrefs = {
   sort: SortMode;

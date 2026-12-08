@@ -14,6 +14,7 @@ import { getErrorMessage } from '@/lib/errors';
 import { sameLists } from '@/lib/planner-cache';
 import { showToast } from '@/lib/toast';
 import { useAuth } from '@/store/auth-context';
+import { useLocale } from '@/store/locale-context';
 import { useTheme } from '@/store/theme-context';
 import { colors, radii, spacing } from '@/theme/theme';
 
@@ -52,6 +53,7 @@ export function ListCollection({
   onDeleted,
   emptyDelete,
 }: IListCollectionProps) {
+  const { t } = useLocale();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ create?: string }>();
@@ -158,7 +160,7 @@ export function ListCollection({
       persist([...listsRef.current, created]);
       setSaving(false);
       closeForm();
-      showToast('Список создан');
+      showToast(t('listCreated'));
     } catch (error) {
       setSaving(false);
       showToast(getErrorMessage(error));
@@ -190,7 +192,7 @@ export function ListCollection({
     try {
       await deleteList(id);
       onDeleted?.(id);
-      showToast('Список удалён');
+      showToast(t('listDeleted'));
     } catch (error) {
       persist(previous);
       showToast(getErrorMessage(error));
@@ -225,7 +227,7 @@ export function ListCollection({
         <BackButton label={backLabel} fallback={fallback} onPress={onBack} />
         <View style={styles.titleRow}>
           <Text style={styles.heading}>{title}</Text>
-          <Pressable accessibilityLabel="Новый список" hitSlop={8} onPress={() => setCreating(true)} style={styles.iconBtn}>
+          <Pressable accessibilityLabel={t('newList')} hitSlop={8} onPress={() => setCreating(true)} style={styles.iconBtn}>
             <Ionicons name="add" size={28} color={theme.primary} />
           </Pressable>
         </View>
@@ -271,17 +273,17 @@ export function ListCollection({
             />
           );
         })}
-        {lists.length === 0 ? <Text style={styles.empty}>Пока нет списков.</Text> : null}
+        {lists.length === 0 ? <Text style={styles.empty}>{t('emptyLists')}</Text> : null}
       </ScrollView>
       <Modal visible={creating} transparent animationType="slide" onRequestClose={closeForm}>
         <Pressable style={styles.backdrop} onPress={closeForm}>
           <Pressable style={[styles.sheet, { paddingBottom: insets.bottom + spacing.lg }]} onPress={() => undefined}>
-            <Text style={styles.sheetTitle}>Новый список</Text>
+            <Text style={styles.sheetTitle}>{t('newList')}</Text>
             <View style={styles.nameRow}>
               <TextInput
                 value={name}
                 onChangeText={(value) => setName(value.slice(0, 40))}
-                placeholder="Название"
+                placeholder={t('title')}
                 placeholderTextColor={colors.inkMuted}
                 maxLength={40}
                 autoFocus
@@ -297,15 +299,15 @@ export function ListCollection({
               onPress={() => void submit()}
               style={[styles.create, { backgroundColor: theme.primary }, (saving || !name.trim()) && styles.disabled]}
             >
-              {saving ? <ActivityIndicator color={theme.onPrimary} /> : <Text style={[styles.createText, { color: theme.onPrimary }]}>Создать</Text>}
+              {saving ? <ActivityIndicator color={theme.onPrimary} /> : <Text style={[styles.createText, { color: theme.onPrimary }]}>{t('create')}</Text>}
             </Pressable>
           </Pressable>
         </Pressable>
       </Modal>
       <ConfirmModal
         visible={Boolean(listToDelete)}
-        title="Удалить список?"
-        message={listToDelete ? `Список «${listToDelete.name}». ${emptyDelete}` : ''}
+        title={t('deleteListTitle')}
+        message={listToDelete ? t('deleteListBody', { name: listToDelete.name, rest: emptyDelete }) : ''}
         onClose={() => setListToDelete(null)}
         onConfirm={() => {
           const id = listToDelete?.id;
@@ -352,6 +354,7 @@ function ListRow({
   onMove: (index: number, dy: number) => void;
   onDrop: (index: number) => void;
 }) {
+  const { t } = useLocale();
   const theme = useTheme();
   const armed = useRef(false);
   const handlers = useRef({ index, onArm, onMove, onDrop });
@@ -381,7 +384,7 @@ function ListRow({
 
   return (
     <View style={[styles.card, lifted && styles.lifted]}>
-      <View accessibilityLabel="Перетащить список" {...pan.panHandlers} style={styles.grip}>
+      <View accessibilityLabel={t('dragList')} {...pan.panHandlers} style={styles.grip}>
         <Ionicons name="reorder-three" size={22} color={colors.textSecondary} />
       </View>
       {editing ? (
@@ -397,15 +400,15 @@ function ListRow({
       )}
       <PaletteButton color={list.color} open={paletteOpen} onOpenChange={onPalette} onColor={onPaint} />
       {editing ? (
-        <Pressable accessibilityLabel="Сохранить название" hitSlop={8} onPress={onRename}>
+        <Pressable accessibilityLabel={t('saveTitle')} hitSlop={8} onPress={onRename}>
           <Ionicons name="checkmark" size={22} color={theme.primary} />
         </Pressable>
       ) : (
-        <Pressable accessibilityLabel="Редактировать название" hitSlop={8} onPress={onStartEdit}>
+        <Pressable accessibilityLabel={t('editTitle')} hitSlop={8} onPress={onStartEdit}>
           <Ionicons name="create-outline" size={18} color={theme.primary} />
         </Pressable>
       )}
-      <Pressable accessibilityLabel="Удалить список" hitSlop={8} onPress={onDelete}>
+      <Pressable accessibilityLabel={t('deleteList')} hitSlop={8} onPress={onDelete}>
         <Ionicons name="trash-outline" size={18} color={colors.textSecondary} />
       </Pressable>
     </View>

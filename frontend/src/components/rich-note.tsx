@@ -2,7 +2,9 @@ import { createElement, useCallback, useEffect, useRef, useState } from 'react';
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import type { NoteSpan, NoteTextStyle } from '@/api/client';
+import { t, type CopyKey } from '@/lib/i18n';
 import { richEditorScript } from '@/lib/rich-editor-script';
+import { useLocale } from '@/store/locale-context';
 import { useTheme } from '@/store/theme-context';
 import { ColorWheel } from '@/components/color-wheel';
 import { colors, spacing } from '@/theme/theme';
@@ -17,29 +19,29 @@ interface IRichNoteProps {
   focusTick?: number;
 }
 
-const TEXT_COLORS = [
-  { value: '', label: 'Без цвета' },
-  { value: '#3A2614', label: 'Коричневый' },
-  { value: '#BE185D', label: 'Розовый' },
-  { value: '#DC2626', label: 'Красный' },
-  { value: '#C2410C', label: 'Оранжевый' },
-  { value: '#15803D', label: 'Зелёный' },
-  { value: '#1D4ED8', label: 'Синий' },
-  { value: '#7C3AED', label: 'Фиолетовый' },
+const TEXT_COLORS: { value: string; key: CopyKey }[] = [
+  { value: '', key: 'noColor' },
+  { value: '#3A2614', key: 'brown' },
+  { value: '#BE185D', key: 'pink' },
+  { value: '#DC2626', key: 'red' },
+  { value: '#C2410C', key: 'orange' },
+  { value: '#15803D', key: 'green' },
+  { value: '#1D4ED8', key: 'blue' },
+  { value: '#7C3AED', key: 'violet' },
 ];
-const FILL_COLORS = [
-  { value: '', label: 'Без заливки' },
-  { value: '#FDE68A', label: 'Жёлтый' },
-  { value: '#FBCFE8', label: 'Розовый' },
-  { value: '#BBF7D0', label: 'Зелёный' },
-  { value: '#BFDBFE', label: 'Синий' },
-  { value: '#FED7AA', label: 'Оранжевый' },
-  { value: '#E9D5FF', label: 'Фиолетовый' },
+const FILL_COLORS: { value: string; key: CopyKey }[] = [
+  { value: '', key: 'noFill' },
+  { value: '#FDE68A', key: 'yellow' },
+  { value: '#FBCFE8', key: 'pink' },
+  { value: '#BBF7D0', key: 'green' },
+  { value: '#BFDBFE', key: 'blue' },
+  { value: '#FED7AA', key: 'orange' },
+  { value: '#E9D5FF', key: 'violet' },
 ];
 
 function colorName(value: string, fill: boolean) {
   const found = (fill ? FILL_COLORS : TEXT_COLORS).find((item) => item.value.toUpperCase() === value.toUpperCase());
-  return found?.label || value.toUpperCase();
+  return found ? t(found.key) : value.toUpperCase();
 }
 
 type EditorApi = {
@@ -112,15 +114,24 @@ function canonicalSize(size?: string) {
   return NOTE_SIZES.some((item) => item.id === size) ? size : '';
 }
 
-const NOTE_FONTS: { id: NonNullable<NoteTextStyle['font']>; label: string; family: string }[] = [
-  { id: 'sans', label: 'Основной', family: 'system-ui, "Segoe UI", sans-serif' },
-  { id: 'serif', label: 'Georgia', family: 'Georgia, Palatino, serif' },
-  { id: 'times', label: 'Times', family: '"Times New Roman", Times, serif' },
-  { id: 'script', label: 'Рукопись', family: '"Segoe Script", "Segoe Print", cursive' },
-  { id: 'mono', label: 'Моно', family: '"Courier New", ui-monospace, Menlo, monospace' },
+const NOTE_FONTS: { id: NonNullable<NoteTextStyle['font']>; family: string }[] = [
+  { id: 'sans', family: 'system-ui, "Segoe UI", sans-serif' },
+  { id: 'serif', family: 'Georgia, Palatino, serif' },
+  { id: 'times', family: '"Times New Roman", Times, serif' },
+  { id: 'script', family: '"Segoe Script", "Segoe Print", cursive' },
+  { id: 'mono', family: '"Courier New", ui-monospace, Menlo, monospace' },
 ];
 
+function fontLabel(id: NonNullable<NoteTextStyle['font']>) {
+  if (id === 'sans') return t('fontSans');
+  if (id === 'script') return t('fontScript');
+  if (id === 'mono') return t('fontMono');
+  if (id === 'serif') return 'Georgia';
+  return 'Times';
+}
+
 function StyleBar({ style, onChange }: { style: NoteTextStyle; onChange: (style: StyleCommand) => void }) {
+  useLocale();
   const theme = useTheme();
   const barRef = useRef<HTMLDivElement | null>(null);
   const [palette, setPalette] = useState<'color' | 'fill' | null>(null);
@@ -129,9 +140,9 @@ function StyleBar({ style, onChange }: { style: NoteTextStyle; onChange: (style:
   const currentFont = NOTE_FONTS.find((font) => font.id === style.font);
   const currentSize = canonicalSize(style.size);
   const buttons: { label: string; text: string; active: boolean; command: StyleCommand; fontStyle?: 'italic'; underline?: boolean }[] = [
-    { label: 'Жирный', text: 'Ж', active: Boolean(style.bold), command: { toggle: 'bold' } },
-    { label: 'Курсив', text: 'К', active: Boolean(style.italic), command: { toggle: 'italic' }, fontStyle: 'italic' },
-    { label: 'Подчёркнутый', text: 'Ч', active: Boolean(style.underline), command: { toggle: 'underline' }, underline: true },
+    { label: t('bold'), text: t('boldMark'), active: Boolean(style.bold), command: { toggle: 'bold' } },
+    { label: t('italic'), text: t('italicMark'), active: Boolean(style.italic), command: { toggle: 'italic' }, fontStyle: 'italic' },
+    { label: t('underline'), text: t('underlineMark'), active: Boolean(style.underline), command: { toggle: 'underline' }, underline: true },
   ];
   const toggleMenu = (name: 'size' | 'font' | 'color' | 'fill') => setMenu((value) => (value === name ? null : name));
 
@@ -210,7 +221,7 @@ function StyleBar({ style, onChange }: { style: NoteTextStyle; onChange: (style:
           {
             key: 'size',
             type: 'button',
-            'aria-label': 'Размер',
+            'aria-label': t('size'),
             'aria-expanded': menu === 'size',
             onMouseDown: (event: { preventDefault: () => void }) => {
               event.preventDefault();
@@ -226,14 +237,14 @@ function StyleBar({ style, onChange }: { style: NoteTextStyle; onChange: (style:
               color: color(menu === 'size' || (Boolean(currentSize) && currentSize !== '16')),
             },
           },
-          `${currentSize || 'Размер'} ${menu === 'size' ? '▴' : '▾'}`,
+          `${currentSize || t('size')} ${menu === 'size' ? '▴' : '▾'}`,
         ),
         createElement(
           'button',
           {
             key: 'font',
             type: 'button',
-            'aria-label': 'Шрифт',
+            'aria-label': t('font'),
             'aria-expanded': menu === 'font',
             onMouseDown: (event: { preventDefault: () => void }) => {
               event.preventDefault();
@@ -249,35 +260,35 @@ function StyleBar({ style, onChange }: { style: NoteTextStyle; onChange: (style:
               color: color(menu === 'font' || (Boolean(style.font) && style.font !== 'sans')),
             },
           },
-          `${currentFont?.label ?? 'Шрифт'} ${menu === 'font' ? '▴' : '▾'}`,
+          `${currentFont ? fontLabel(currentFont.id) : t('font')} ${menu === 'font' ? '▴' : '▾'}`,
         ),
         createElement(
           'button',
           {
             key: 'color',
             type: 'button',
-            'aria-label': 'Цвет текста',
+            'aria-label': t('textColor'),
             onMouseDown: (event: { preventDefault: () => void }) => {
               event.preventDefault();
               toggleMenu('color');
             },
             style: { border: 0, background: 'transparent', padding: 4, cursor: 'pointer', fontWeight: 800, fontSize: 16, color: style.color || color(menu === 'color') },
           },
-          'А',
+          t('textColorMark'),
         ),
         createElement(
           'button',
           {
             key: 'fill',
             type: 'button',
-            'aria-label': 'Заливка',
+            'aria-label': t('fill'),
             onMouseDown: (event: { preventDefault: () => void }) => {
               event.preventDefault();
               toggleMenu('fill');
             },
             style: { border: 0, background: style.fill || 'transparent', padding: '4px 8px', cursor: 'pointer', fontWeight: 800, fontSize: 16, borderRadius: 6, color: color(menu === 'fill' || Boolean(style.fill)) },
           },
-          'Фон',
+          t('fillMark'),
         ),
       ),
       createElement(
@@ -309,7 +320,7 @@ function StyleBar({ style, onChange }: { style: NoteTextStyle; onChange: (style:
             {
               key: size.id,
               type: 'button',
-              'aria-label': `Размер ${size.label}`,
+              'aria-label': t('sizeOf', { size: size.label }),
               onMouseDown: (event: { preventDefault: () => void }) => {
                 event.preventDefault();
                 pickSize(size.id);
@@ -336,7 +347,7 @@ function StyleBar({ style, onChange }: { style: NoteTextStyle; onChange: (style:
             {
               key: font.id,
               type: 'button',
-              'aria-label': font.label,
+              'aria-label': fontLabel(font.id),
               onMouseDown: (event: { preventDefault: () => void }) => {
                 event.preventDefault();
                 pickFont(font.id);
@@ -355,7 +366,7 @@ function StyleBar({ style, onChange }: { style: NoteTextStyle; onChange: (style:
                 color: color(style.font === font.id),
               },
             },
-            font.label,
+            fontLabel(font.id),
           ),
         ),
         ...(menu === 'color' ? TEXT_COLORS : []).map((item) =>
@@ -364,14 +375,14 @@ function StyleBar({ style, onChange }: { style: NoteTextStyle; onChange: (style:
             {
               key: item.value || 'none',
               type: 'button',
-              'aria-label': item.label,
+              'aria-label': t(item.key),
               onMouseDown: (event: { preventDefault: () => void }) => {
                 event.preventDefault();
                 pickColor(item.value);
               },
               style: { border: 0, background: 'transparent', flexShrink: 0, textAlign: 'left', height: 34, padding: '0 4px', cursor: 'pointer', fontSize: 16, fontWeight: 700, color: item.value || '#3A2614' },
             },
-            item.label,
+            t(item.key),
           ),
         ),
         ...(menu === 'fill' ? FILL_COLORS : []).map((item) =>
@@ -380,14 +391,14 @@ function StyleBar({ style, onChange }: { style: NoteTextStyle; onChange: (style:
             {
               key: item.value || 'none-fill',
               type: 'button',
-              'aria-label': item.label,
+              'aria-label': t(item.key),
               onMouseDown: (event: { preventDefault: () => void }) => {
                 event.preventDefault();
                 pickFill(item.value);
               },
               style: { border: 0, background: item.value || 'transparent', flexShrink: 0, textAlign: 'left', height: 34, padding: '0 4px', cursor: 'pointer', fontSize: 16, fontWeight: 700, color: '#3A2614' },
             },
-            item.label,
+            t(item.key),
           ),
         ),
         ...(menu === 'color' || menu === 'fill'
@@ -397,14 +408,14 @@ function StyleBar({ style, onChange }: { style: NoteTextStyle; onChange: (style:
                 {
                   key: 'custom',
                   type: 'button',
-                  'aria-label': 'Настроить',
+                  'aria-label': t('custom'),
                   onMouseDown: (event: { preventDefault: () => void }) => {
                     event.preventDefault();
                     setPalette(menu);
                   },
                   style: { border: 0, background: 'transparent', flexShrink: 0, textAlign: 'left', height: 34, padding: '0 4px', cursor: 'pointer', fontSize: 16, fontWeight: 700, color: '#3A2614' },
                 },
-                'Настроить',
+                t('custom'),
               ),
             ]
           : []),
@@ -426,41 +437,41 @@ function StyleBar({ style, onChange }: { style: NoteTextStyle; onChange: (style:
             <Text style={[styles.mark, { color: color(button.active), fontStyle: button.fontStyle, textDecorationLine: button.underline ? 'underline' : 'none' }]}>{button.text}</Text>
           </Pressable>
         ))}
-        <Pressable accessibilityLabel="Размер" onPressIn={() => toggleMenu('size')} hitSlop={6}>
-          <Text style={[styles.mark, { color: color(menu === 'size' || (Boolean(currentSize) && currentSize !== '16')) }]}>{`${currentSize || 'Размер'} ${menu === 'size' ? '▴' : '▾'}`}</Text>
+        <Pressable accessibilityLabel={t('size')} onPressIn={() => toggleMenu('size')} hitSlop={6}>
+          <Text style={[styles.mark, { color: color(menu === 'size' || (Boolean(currentSize) && currentSize !== '16')) }]}>{`${currentSize || t('size')} ${menu === 'size' ? '▴' : '▾'}`}</Text>
         </Pressable>
-        <Pressable accessibilityLabel="Шрифт" onPressIn={() => toggleMenu('font')} hitSlop={6}>
-          <Text style={[styles.mark, { color: color(menu === 'font' || (Boolean(style.font) && style.font !== 'sans')) }]}>{`${currentFont?.label ?? 'Шрифт'} ${menu === 'font' ? '▴' : '▾'}`}</Text>
+        <Pressable accessibilityLabel={t('font')} onPressIn={() => toggleMenu('font')} hitSlop={6}>
+          <Text style={[styles.mark, { color: color(menu === 'font' || (Boolean(style.font) && style.font !== 'sans')) }]}>{`${currentFont ? fontLabel(currentFont.id) : t('font')} ${menu === 'font' ? '▴' : '▾'}`}</Text>
         </Pressable>
-        <Pressable accessibilityLabel="Цвет текста" onPressIn={() => toggleMenu('color')} hitSlop={6}>
-          <Text style={[styles.mark, { color: style.color || color(menu === 'color') }]}>А</Text>
+        <Pressable accessibilityLabel={t('textColor')} onPressIn={() => toggleMenu('color')} hitSlop={6}>
+          <Text style={[styles.mark, { color: style.color || color(menu === 'color') }]}>{t('textColorMark')}</Text>
         </Pressable>
-        <Pressable accessibilityLabel="Заливка" onPressIn={() => toggleMenu('fill')} hitSlop={6} style={style.fill ? { backgroundColor: style.fill, borderRadius: 6, paddingHorizontal: 6 } : undefined}>
-          <Text style={[styles.mark, { color: color(menu === 'fill' || Boolean(style.fill)) }]}>Фон</Text>
+        <Pressable accessibilityLabel={t('fill')} onPressIn={() => toggleMenu('fill')} hitSlop={6} style={style.fill ? { backgroundColor: style.fill, borderRadius: 6, paddingHorizontal: 6 } : undefined}>
+          <Text style={[styles.mark, { color: color(menu === 'fill' || Boolean(style.fill)) }]}>{t('fillMark')}</Text>
         </Pressable>
       </View>
       {menu ? (
         <ScrollView style={styles.menuScroll} nestedScrollEnabled keyboardShouldPersistTaps="handled">
           {menu === 'size'
             ? NOTE_SIZES.map((size) => (
-                <Pressable key={size.id} accessibilityLabel={`Размер ${size.label}`} onPressIn={() => pickSize(size.id)} hitSlop={4}>
+                <Pressable key={size.id} accessibilityLabel={t('sizeOf', { size: size.label })} onPressIn={() => pickSize(size.id)} hitSlop={4}>
                   <Text style={[styles.fontItem, { color: color(currentSize === size.id), fontWeight: currentSize === size.id ? '800' : '500' }]}>{size.label}</Text>
                 </Pressable>
               ))
             : menu === 'font'
               ? NOTE_FONTS.map((font) => (
-                  <Pressable key={font.id} accessibilityLabel={font.label} onPressIn={() => pickFont(font.id)} hitSlop={4}>
-                    <Text style={[styles.fontItem, { fontFamily: font.family, color: color(style.font === font.id), fontWeight: style.font === font.id ? '800' : '500' }]}>{font.label}</Text>
+                  <Pressable key={font.id} accessibilityLabel={fontLabel(font.id)} onPressIn={() => pickFont(font.id)} hitSlop={4}>
+                    <Text style={[styles.fontItem, { fontFamily: font.family, color: color(style.font === font.id), fontWeight: style.font === font.id ? '800' : '500' }]}>{fontLabel(font.id)}</Text>
                   </Pressable>
                 ))
               : (menu === 'color' ? TEXT_COLORS : FILL_COLORS).map((item) => (
-                  <Pressable key={item.value || 'none'} accessibilityLabel={item.label} onPressIn={() => (menu === 'color' ? pickColor(item.value) : pickFill(item.value))} hitSlop={4}>
-                    <Text style={[styles.fontItem, { color: item.value || colors.ink, backgroundColor: menu === 'fill' ? item.value || 'transparent' : 'transparent' }]}>{item.label}</Text>
+                  <Pressable key={item.value || 'none'} accessibilityLabel={t(item.key)} onPressIn={() => (menu === 'color' ? pickColor(item.value) : pickFill(item.value))} hitSlop={4}>
+                    <Text style={[styles.fontItem, { color: item.value || colors.ink, backgroundColor: menu === 'fill' ? item.value || 'transparent' : 'transparent' }]}>{t(item.key)}</Text>
                   </Pressable>
                 ))}
           {menu === 'color' || menu === 'fill' ? (
-            <Pressable accessibilityLabel="Настроить" onPressIn={() => setPalette(menu)} hitSlop={4}>
-              <Text style={styles.fontItem}>Настроить</Text>
+            <Pressable accessibilityLabel={t('custom')} onPressIn={() => setPalette(menu)} hitSlop={4}>
+              <Text style={styles.fontItem}>{t('custom')}</Text>
             </Pressable>
           ) : null}
         </ScrollView>
@@ -658,6 +669,7 @@ interface IPaintSheetProps {
 }
 
 function PaintSheet({ palette, color, onClose, onColor }: IPaintSheetProps) {
+  useLocale();
   return (
     <Modal visible={palette !== null} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={styles.paintBackdrop} onPress={onClose}>

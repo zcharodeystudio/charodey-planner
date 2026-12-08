@@ -13,45 +13,48 @@ import { WhenSheet } from '@/components/when-sheet';
 import { PageSkeleton } from '@/components/ui/skeleton';
 import { Screen } from '@/components/ui/screen';
 import { adoptSavedTask } from '@/lib/planner-cache';
-import { WEEKDAYS, formatLongDate, remindAtFromParts, todayISO } from '@/lib/dates';
+import { weekdayLabels, formatLongDate, remindAtFromParts, todayISO } from '@/lib/dates';
 import { useAndroidBack } from '@/lib/android-back';
 import { getErrorMessage } from '@/lib/errors';
+import { localizeMessage, t } from '@/lib/i18n';
 import { openAttachment, pickAttachment, pickFromCamera, pickFromGallery } from '@/lib/files';
 import { cancelTaskReminder, syncTaskReminder } from '@/lib/notifications';
 import { showToast } from '@/lib/toast';
+import { useLocale } from '@/store/locale-context';
 import { usePlanner } from '@/store/planner-context';
 import { useSelectedDate } from '@/store/date-context';
 import { useTheme } from '@/store/theme-context';
 import { colors, radii, spacing } from '@/theme/theme';
 
-const REPEAT_UNITS: { id: RepeatUnit; label: string }[] = [
-  { id: 'day', label: 'дн.' },
-  { id: 'week', label: 'нед.' },
-  { id: 'month', label: 'мес.' },
-  { id: 'year', label: 'г.' },
-];
+const REPEAT_UNITS: RepeatUnit[] = ['day', 'week', 'month', 'year'];
+const REPEATS: RepeatMode[] = ['none', 'daily', 'workdays', 'weekdays', 'weekly', 'monthly', 'yearly', 'custom'];
 
-function repeatCaption(mode: RepeatMode, every: number, unit: RepeatUnit) {
-  if (mode === 'none') return 'Повтор';
-  if (mode === 'custom') {
-    const label = REPEAT_UNITS.find((item) => item.id === unit)?.label ?? 'нед.';
-    return `Каждые ${Math.max(1, every || 1)} ${label}`;
-  }
-  return REPEATS.find((item) => item.id === mode)?.label ?? 'Повтор';
+function unitLabel(unit: RepeatUnit) {
+  if (unit === 'day') return t('unitDay');
+  if (unit === 'month') return t('unitMonth');
+  if (unit === 'year') return t('unitYear');
+  return t('unitWeek');
 }
 
-const REPEATS: { id: RepeatMode; label: string }[] = [
-  { id: 'none', label: 'Не повторять' },
-  { id: 'daily', label: 'Ежедневно' },
-  { id: 'workdays', label: 'Рабочие дни' },
-  { id: 'weekdays', label: 'Будние дни' },
-  { id: 'weekly', label: 'Еженедельно' },
-  { id: 'monthly', label: 'Ежемесячно' },
-  { id: 'yearly', label: 'Ежегодно' },
-  { id: 'custom', label: 'Настроить' },
-];
+function repeatLabel(mode: RepeatMode) {
+  if (mode === 'none') return t('repeatNone');
+  if (mode === 'daily') return t('repeatDaily');
+  if (mode === 'workdays') return t('repeatWorkdays');
+  if (mode === 'weekdays') return t('repeatWeekdays');
+  if (mode === 'weekly') return t('repeatWeekly');
+  if (mode === 'monthly') return t('repeatMonthly');
+  if (mode === 'yearly') return t('repeatYearly');
+  return t('custom');
+}
+
+function repeatCaption(mode: RepeatMode, every: number, unit: RepeatUnit) {
+  if (mode === 'none') return t('repeat');
+  if (mode === 'custom') return t('every', { count: Math.max(1, every || 1), unit: unitLabel(unit) });
+  return repeatLabel(mode);
+}
 
 export default function TaskScreen() {
+  const { t } = useLocale();
   const theme = useTheme();
   const planner = usePlanner();
   const navigation = useNavigation();
@@ -129,7 +132,7 @@ export default function TaskScreen() {
     if ((next?.id ?? null) === listId) return;
     setListId(next?.id ?? null);
     setListPulse((value) => value + 1);
-    showToast(next ? `Добавлено в список «${next.name}»` : 'Убрано из списка');
+    showToast(next ? t('addedToList', { name: next.name }) : t('removedFromList'));
   };
 
   useEffect(() => {
@@ -224,11 +227,11 @@ export default function TaskScreen() {
       return;
     }
       if (date && repeat === 'monthly' && repeatDays.length === 0) {
-        setGeneralError('Выберите число месяца');
+        setGeneralError(t('pickMonthDay'));
         return;
       }
       if (date && repeat === 'custom' && repeatUnit === 'week' && repeatDays.length === 0) {
-        setGeneralError('Выберите хотя бы один день недели');
+        setGeneralError(t('pickWeekday'));
         return;
       }
     const remindAt = reminderOn ? remindAtFromParts(remindDate, remindHour, remindMinute) : null;
@@ -257,7 +260,7 @@ export default function TaskScreen() {
       statusId,
     });
     if (!parsed.success) {
-      setTitleError(parsed.error.issues[0]?.message ?? 'Проверьте поля');
+      setTitleError(localizeMessage(parsed.error.issues[0]?.message ?? t('checkFields')));
       return;
     }
     setTitleError(undefined);
@@ -269,7 +272,7 @@ export default function TaskScreen() {
       const saved = isNew ? await api.createTask(parsed.data) : await api.updateTask(id, parsed.data);
       adoptSavedTask(saved);
       const reminderState = await syncTaskReminder(saved);
-      showToast(reminderState === 'denied' ? 'Задача сохранена, но уведомления запрещены' : 'Задача сохранена');
+      showToast(reminderState === 'denied' ? t('taskSavedDenied') : t('taskSaved'));
       if (isNew) {
         const stayUntimed = planner.scope === 'untimed' && !saved.date;
         planner.apply({ scope: stayUntimed ? 'untimed' : 'all', listId: saved.listId });
@@ -339,7 +342,7 @@ export default function TaskScreen() {
     try {
       await api.deleteTask(id);
       await cancelTaskReminder(id);
-      showToast('Задача удалена');
+      showToast(t('taskDeleted'));
       leave();
     } catch (error) {
       endLeave();
@@ -349,59 +352,61 @@ export default function TaskScreen() {
     }
   };
 
+  const remindA11y = reminderOn ? t('remind') : t('remindDate');
+
   if (loading) return <PageSkeleton />;
 
   return (
     <Screen>
       <View style={styles.top}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Назад" onPress={() => void closeRef.current()} hitSlop={12} style={styles.back}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('back')} onPress={() => void closeRef.current()} hitSlop={12} style={styles.back}>
           {saving ? <ActivityIndicator color={theme.primary} /> : <Ionicons name="chevron-back" size={26} color={colors.text} />}
-          <Text style={styles.backText}>Назад</Text>
+          <Text style={styles.backText}>{t('back')}</Text>
         </Pressable>
         <View style={styles.topActions}>
           <HeaderIcon
-            label="Важно"
+            label={t('important')}
             name={important ? 'flag' : 'flag-outline'}
             active={important}
             onPress={() => {
               const next = !important;
               setImportant(next);
-              showToast(next ? 'Важно' : 'Важность снята');
+              showToast(next ? t('importantOn') : t('importantOff'));
             }}
           />
           <HeaderIcon
-            label="Избранное"
+            label={t('favorite')}
             name={favorite ? 'star' : 'star-outline'}
             active={favorite}
             onPress={() => {
               const next = !favorite;
               setFavorite(next);
-              showToast(next ? 'В избранном' : 'Убрано из избранного');
+              showToast(next ? t('inFavorites') : t('removedFavorites'));
             }}
           />
           <HeaderIcon
-            label="Событие"
+            label={t('event')}
             name={isEvent ? 'bookmark' : 'bookmark-outline'}
             active={isEvent}
             onPress={() => {
               const next = !isEvent;
               setEvent(next);
-              showToast(next ? 'Событие' : 'Событие снято');
+              showToast(next ? t('eventOn') : t('eventOff'));
             }}
           />
         </View>
       </View>
       <ScrollView style={styles.scroll} contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, spacing.md) + (isNew ? spacing.xl : 108) }]} keyboardShouldPersistTaps="handled">
-        <Text style={styles.heading}>{isNew ? 'Новая задача' : 'Изменить задачу'}</Text>
+        <Text style={styles.heading}>{isNew ? t('newTask') : t('editTask')}</Text>
         <View style={styles.block}>
-          <Text style={styles.label}>Название</Text>
+          <Text style={styles.label}>{t('title')}</Text>
           <TextInput
             value={title}
             onChangeText={(value) => {
               setTitle(value.slice(0, TITLE_MAX));
               setTitleError(undefined);
             }}
-            placeholder="Например, позвонить маме"
+            placeholder={t('taskPlaceholder')}
             placeholderTextColor={colors.inkMuted}
             multiline
             scrollEnabled={titleHeight >= 100}
@@ -417,7 +422,7 @@ export default function TaskScreen() {
         </View>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={reminderOn ? 'Напомнить' : 'Дата напоминания'}
+          accessibilityLabel={remindA11y}
           onPress={() => {
             setRepeatOpen(false);
             setRemindOpen(true);
@@ -428,12 +433,12 @@ export default function TaskScreen() {
           <Text style={[styles.metaText, { color: reminderOn ? theme.primary : colors.text }]} numberOfLines={1}>
             {reminderOn
               ? `${formatLongDate(remindDate)} · ${String(remindHour).padStart(2, '0')}:${String(remindMinute).padStart(2, '0')}`
-              : 'Дата напоминания'}
+              : t('remindDate')}
           </Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Дата выполнения"
+          accessibilityLabel={t('dueDate')}
           onPress={() => {
             setRepeatOpen(false);
             setDateOpen(true);
@@ -444,7 +449,7 @@ export default function TaskScreen() {
           <Text style={[styles.metaText, { color: date ? theme.primary : colors.text }]} numberOfLines={1}>
             {date
               ? `${formatLongDate(date)}${timeOn ? ` · ${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}` : ''}`
-              : 'Дата выполнения'}
+              : t('dueDate')}
           </Text>
         </Pressable>
         <Pressable
@@ -453,7 +458,7 @@ export default function TaskScreen() {
           accessibilityState={{ expanded: repeatOpen }}
           onPress={() => {
             if (!date) {
-              showToast('Сначала выберите дату');
+              showToast(t('pickDateFirst'));
               return;
             }
             setRepeatOpen((open) => !open);
@@ -469,31 +474,32 @@ export default function TaskScreen() {
         {repeatOpen ? (
           <View style={styles.dropdown}>
             {REPEATS.map((item) => {
-              const active = repeat === item.id;
+              const active = repeat === item;
+              const label = repeatLabel(item);
               return (
                 <Pressable
-                  key={item.id}
+                  key={item}
                   accessibilityRole="button"
-                  accessibilityLabel={item.label}
+                  accessibilityLabel={label}
                   onPress={() => {
                     setUnitOpen(false);
-                    setRepeat(item.id);
-                    if (item.id === 'monthly' && date) setRepeatDays([Number(date.slice(8))]);
-                    else if (item.id !== 'custom') setRepeatDays([]);
-                    if (item.id === 'custom' && repeat !== 'custom' && date) {
+                    setRepeat(item);
+                    if (item === 'monthly' && date) setRepeatDays([Number(date.slice(8))]);
+                    else if (item !== 'custom') setRepeatDays([]);
+                    if (item === 'custom' && repeat !== 'custom' && date) {
                       const [year, month, day] = date.split('-').map(Number);
                       setRepeatDays([(new Date(year, month - 1, day).getDay() + 6) % 7]);
                     }
-                    if (item.id !== 'monthly' && item.id !== 'custom') setRepeatOpen(false);
+                    if (item !== 'monthly' && item !== 'custom') setRepeatOpen(false);
                   }}
                   style={[styles.dropdownItem, active && { backgroundColor: theme.primaryMuted }]}
                 >
-                  <Text style={[styles.dropdownText, active && { color: theme.primary }]}>{item.label}</Text>
+                  <Text style={[styles.dropdownText, active && { color: theme.primary }]}>{label}</Text>
                   {active ? <Ionicons name="checkmark" size={18} color={theme.primary} /> : null}
                 </Pressable>
               );
             })}
-            {repeat === 'workdays' || repeat === 'weekdays' ? <Text style={styles.dropdownHint}>Понедельник–пятница</Text> : null}
+            {repeat === 'workdays' || repeat === 'weekdays' ? <Text style={styles.dropdownHint}>{t('workdaysRange')}</Text> : null}
             {repeat === 'monthly' ? (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.wrap}>
                 {Array.from({ length: 31 }, (_, index) => index + 1).map((day) => (
@@ -504,7 +510,7 @@ export default function TaskScreen() {
             {repeat === 'custom' ? (
               <View style={styles.customRepeat}>
                 <View style={styles.everyRow}>
-                  <Text style={styles.everyLabel}>Повторять каждые</Text>
+                  <Text style={styles.everyLabel}>{t('repeatEvery')}</Text>
                   <TextInput
                     value={repeatEvery ? String(repeatEvery) : ''}
                     onChangeText={(value) => {
@@ -517,12 +523,12 @@ export default function TaskScreen() {
                   />
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel="Единица повтора"
+                    accessibilityLabel={t('repeatUnit')}
                     accessibilityState={{ expanded: unitOpen }}
                     onPress={() => setUnitOpen((open) => !open)}
                     style={styles.unitBtn}
                   >
-                    <Text style={styles.everyLabel}>{REPEAT_UNITS.find((item) => item.id === repeatUnit)?.label}</Text>
+                    <Text style={styles.everyLabel}>{unitLabel(repeatUnit)}</Text>
                     <Ionicons name={unitOpen ? 'chevron-up' : 'chevron-down'} size={16} color={colors.textSecondary} />
                   </Pressable>
                 </View>
@@ -530,24 +536,24 @@ export default function TaskScreen() {
                   <View>
                     {REPEAT_UNITS.map((item) => (
                       <Pressable
-                        key={item.id}
+                        key={item}
                         accessibilityRole="button"
-                        accessibilityLabel={item.label}
+                        accessibilityLabel={unitLabel(item)}
                         onPress={() => {
-                          setRepeatUnit(item.id);
+                          setRepeatUnit(item);
                           setUnitOpen(false);
                         }}
-                        style={[styles.dropdownItem, repeatUnit === item.id && { backgroundColor: theme.primaryMuted }]}
+                        style={[styles.dropdownItem, repeatUnit === item && { backgroundColor: theme.primaryMuted }]}
                       >
-                        <Text style={[styles.dropdownText, repeatUnit === item.id && { color: theme.primary }]}>{item.label}</Text>
-                        {repeatUnit === item.id ? <Ionicons name="checkmark" size={18} color={theme.primary} /> : null}
+                        <Text style={[styles.dropdownText, repeatUnit === item && { color: theme.primary }]}>{unitLabel(item)}</Text>
+                        {repeatUnit === item ? <Ionicons name="checkmark" size={18} color={theme.primary} /> : null}
                       </Pressable>
                     ))}
                   </View>
                 ) : null}
                 {repeatUnit === 'week' || repeatUnit === 'month' ? (
                   <View style={styles.wrap}>
-                    {WEEKDAYS.map((label, index) => (
+                    {weekdayLabels().map((label, index) => (
                       <Chip
                         key={label}
                         label={label}
@@ -567,16 +573,16 @@ export default function TaskScreen() {
           <Pressable
             accessibilityRole="checkbox"
             accessibilityState={{ checked: trackProgress }}
-            accessibilityLabel="Отслеживать прогресс"
+            accessibilityLabel={t('trackProgress')}
             onPress={toggleTrack}
             style={[styles.metaBtn, trackProgress && { borderColor: theme.primary, backgroundColor: theme.primaryMuted }]}
           >
             <Ionicons name={trackProgress ? 'checkbox' : 'square-outline'} size={20} color={trackProgress ? theme.primary : colors.textSecondary} />
-            <Text style={[styles.metaText, { color: trackProgress ? theme.primary : colors.text }]}>Отслеживать прогресс</Text>
+            <Text style={[styles.metaText, { color: trackProgress ? theme.primary : colors.text }]}>{t('trackProgress')}</Text>
           </Pressable>
         )}
         <View style={styles.block}>
-          <Text style={styles.label}>Шаги</Text>
+          <Text style={styles.label}>{t('steps')}</Text>
           <TaskSteps steps={steps} maxLength={STEP_MAX} onChange={setSteps} />
           {stepOpen ? (
             <View style={styles.noteRow}>
@@ -586,7 +592,7 @@ export default function TaskScreen() {
                 onChangeText={(value) => setStepText(value.slice(0, STEP_MAX))}
                 maxLength={STEP_MAX}
                 onSubmitEditing={(event) => addStep(event.nativeEvent.text)}
-                placeholder="Новый шаг"
+                placeholder={t('newStep')}
                 placeholderTextColor={colors.textSecondary}
                 style={styles.stepInput}
                 returnKeyType="next"
@@ -594,30 +600,30 @@ export default function TaskScreen() {
               />
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Отменить"
+                accessibilityLabel={t('cancel')}
                 hitSlop={8}
                 onPress={() => {
                   setStepOpen(false);
                   setStepText('');
                 }}
               >
-                <Text style={[styles.stepText, { color: theme.primary, fontWeight: '700', flex: 0 }]}>Отменить</Text>
+                <Text style={[styles.stepText, { color: theme.primary, fontWeight: '700', flex: 0 }]}>{t('cancel')}</Text>
               </Pressable>
             </View>
           ) : null}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Шаг"
+            accessibilityLabel={t('step')}
             accessibilityState={{ disabled: stepOpen }}
             disabled={stepOpen}
             onPress={() => setStepOpen(true)}
             style={styles.stepAdd}
           >
-            <Text style={[styles.stepText, { color: stepOpen ? colors.textSecondary : theme.primary, fontWeight: '700' }]}>+ Шаг</Text>
+            <Text style={[styles.stepText, { color: stepOpen ? colors.textSecondary : theme.primary, fontWeight: '700' }]}>{t('plusStep')}</Text>
           </Pressable>
         </View>
         <View style={styles.pickerRow}>
-          <Text style={styles.label}>Список</Text>
+          <Text style={styles.label}>{t('lists')}</Text>
           <View style={styles.pickerValue}>
             <PickValue pulse={listPulse}>
               {lists.find((list) => list.id === listId) ? (
@@ -625,10 +631,10 @@ export default function TaskScreen() {
                   <Text style={styles.badgeText} numberOfLines={1}>{lists.find((list) => list.id === listId)?.name}</Text>
                 </View>
               ) : (
-                <Text style={styles.hint}>Без списка</Text>
+                <Text style={styles.hint}>{t('noList')}</Text>
               )}
             </PickValue>
-            <Pressable accessibilityRole="button" accessibilityLabel="Выбрать список" onPress={() => setListOpen(true)} hitSlop={8}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('pickList')} onPress={() => setListOpen(true)} hitSlop={8}>
               <Ionicons name="create-outline" size={20} color={theme.primary} />
             </Pressable>
           </View>
@@ -639,7 +645,7 @@ export default function TaskScreen() {
               autoFocus={!note}
               value={note}
               onChangeText={(value) => setNote(value.slice(0, NOTE_MAX))}
-              placeholder="Заметка"
+              placeholder={t('note')}
               placeholderTextColor={colors.textSecondary}
               multiline
               maxLength={NOTE_MAX}
@@ -647,7 +653,7 @@ export default function TaskScreen() {
             />
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Удалить заметку"
+              accessibilityLabel={t('deleteNoteField')}
               onPress={() => {
                 setNote('');
                 setNoteOpen(false);
@@ -660,35 +666,35 @@ export default function TaskScreen() {
           </View>
         ) : null}
         {noteOpen ? null : (
-          <Pressable accessibilityRole="button" accessibilityLabel="Заметка" onPress={() => setNoteOpen(true)} style={styles.stepAdd}>
-            <Text style={[styles.stepText, { color: theme.primary, fontWeight: '700' }]}>+ Заметка</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('note')} onPress={() => setNoteOpen(true)} style={styles.stepAdd}>
+            <Text style={[styles.stepText, { color: theme.primary, fontWeight: '700' }]}>{t('plusNote')}</Text>
           </Pressable>
         )}
         {files.map((file, index) => (
           <View key={`${file.name}-${index}`} style={styles.step}>
-            <Pressable accessibilityRole="button" accessibilityLabel={`Открыть ${file.name}`} onPress={() => (file.mimeType.startsWith('image/') && file.data ? setPreviewFile(file) : void openAttachment(file))} style={styles.fileOpen}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('openNamed', { name: file.name })} onPress={() => (file.mimeType.startsWith('image/') && file.data ? setPreviewFile(file) : void openAttachment(file))} style={styles.fileOpen}>
               <Ionicons name={file.mimeType.startsWith('image/') ? 'image-outline' : 'document-outline'} size={18} color={colors.text} />
               <Text style={styles.stepText} numberOfLines={1}>{file.name}</Text>
             </Pressable>
-            <Pressable accessibilityLabel="Убрать файл" onPress={() => setFiles((current) => current.filter((item) => item !== file))}>
+            <Pressable accessibilityLabel={t('removeFile')} onPress={() => setFiles((current) => current.filter((item) => item !== file))}>
               <Ionicons name="close" size={18} color={colors.textSecondary} />
             </Pressable>
           </View>
         ))}
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Файл"
+          accessibilityLabel={t('file')}
           accessibilityState={{ expanded: fileOpen }}
           onPress={() => {
             if (files.length >= FILE_COUNT_MAX) {
-              showToast(`Можно прикрепить до ${FILE_COUNT_MAX} файлов`);
+              showToast(t('fileLimit', { count: FILE_COUNT_MAX }));
               return;
             }
             setFileOpen((open) => !open);
           }}
           style={styles.stepAdd}
         >
-          <Text style={[styles.stepText, { color: theme.primary, fontWeight: '700' }]}>+ Файл</Text>
+          <Text style={[styles.stepText, { color: theme.primary, fontWeight: '700' }]}>{t('plusFile')}</Text>
         </Pressable>
         {fileOpen ? (
           <View style={styles.fileChoices}>
@@ -703,7 +709,7 @@ export default function TaskScreen() {
               style={styles.fileChoice}
             >
               <Ionicons name="camera-outline" size={20} color={theme.primary} />
-              <Text style={styles.stepText}>Камера</Text>
+              <Text style={styles.stepText}>{t('camera')}</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -716,7 +722,7 @@ export default function TaskScreen() {
               style={styles.fileChoice}
             >
               <Ionicons name="folder-open-outline" size={20} color={theme.primary} />
-              <Text style={styles.stepText}>Файлы устройства</Text>
+              <Text style={styles.stepText}>{t('deviceFiles')}</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -729,7 +735,7 @@ export default function TaskScreen() {
               style={styles.fileChoice}
             >
               <Ionicons name="images-outline" size={20} color={theme.primary} />
-              <Text style={styles.stepText}>Галерея</Text>
+              <Text style={styles.stepText}>{t('gallery')}</Text>
             </Pressable>
           </View>
         ) : null}
@@ -743,9 +749,9 @@ export default function TaskScreen() {
       <Modal visible={listOpen} transparent animationType="fade" onRequestClose={() => setListOpen(false)}>
         <Pressable style={styles.modalBackdrop} onPress={() => setListOpen(false)}>
           <Pressable style={[styles.modalCard, { paddingBottom: insets.bottom + spacing.xl }]} onPress={() => undefined}>
-            <Text style={styles.label}>Списки</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel="Без списка" onPress={() => chooseList(null)} style={styles.listOption}>
-              <Text style={styles.stepText}>Без списка</Text>
+            <Text style={styles.label}>{t('lists')}</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('noList')} onPress={() => chooseList(null)} style={styles.listOption}>
+              <Text style={styles.stepText}>{t('noList')}</Text>
               {listId === null ? <Ionicons name="checkmark" size={18} color={theme.primary} /> : null}
             </Pressable>
             <OptionScroller count={lists.length}>
@@ -764,7 +770,7 @@ export default function TaskScreen() {
                 </Pressable>
               ))}
             </OptionScroller>
-            {lists.length === 0 ? <Text style={styles.hint}>Списков пока нет. Создайте их кнопкой списков на экране задач.</Text> : null}
+            {lists.length === 0 ? <Text style={styles.hint}>{t('noListsHint')}</Text> : null}
           </Pressable>
         </Pressable>
       </Modal>
@@ -815,7 +821,7 @@ export default function TaskScreen() {
       {isNew ? null : (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Удалить"
+          accessibilityLabel={t('delete')}
           onPress={() => void remove()}
           style={[styles.trash, { backgroundColor: colors.error, bottom: Math.max(insets.bottom, spacing.md) }]}
         >

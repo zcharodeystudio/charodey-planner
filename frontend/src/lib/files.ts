@@ -1,5 +1,6 @@
 import { FILE_DATA_MAX } from '@charodey/validation';
 import { Platform } from 'react-native';
+import { t } from '@/lib/i18n';
 import { showToast } from '@/lib/toast';
 
 const RAW_MAX = 4_000_000;
@@ -11,7 +12,7 @@ export type PickedFile = {
 };
 
 function tooBig() {
-  showToast('Файл больше 4 МБ');
+  showToast(t('fileTooBig'));
 }
 
 function acceptData(name: string, mimeType: string, data: string): PickedFile | null {
@@ -92,7 +93,7 @@ async function pickNativeCamera(): Promise<PickedFile | null> {
   const ImagePicker = await import('expo-image-picker');
   const permission = await ImagePicker.requestCameraPermissionsAsync();
   if (!permission.granted) {
-    showToast('Нет доступа к камере');
+    showToast(t('noCamera'));
     return null;
   }
   const result = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.7 });
@@ -106,7 +107,7 @@ export async function pickFromGallery(): Promise<PickedFile | null> {
   const ImagePicker = await import('expo-image-picker');
   const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
   if (!permission.granted) {
-    showToast('Нет доступа к галерее');
+    showToast(t('noGallery'));
     return null;
   }
   const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.7 });
@@ -134,7 +135,7 @@ export async function pickAttachment(): Promise<PickedFile | null> {
 
 export async function openAttachment(file: PickedFile) {
   if (!file.data) {
-    showToast('Файл ещё не загружен');
+    showToast(t('fileNotLoaded'));
     return;
   }
   if (Platform.OS === 'web') {
@@ -151,5 +152,5 @@ export async function openAttachment(file: PickedFile) {
     await Sharing.shareAsync(path, { mimeType: file.mimeType, dialogTitle: file.name });
     return;
   }
-  showToast('Не удалось открыть файл');
+  showToast(t('fileOpenFailed'));
 }

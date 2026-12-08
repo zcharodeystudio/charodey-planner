@@ -6,6 +6,7 @@ import { scheduleNotificationAsync } from 'expo-notifications/build/scheduleNoti
 import { setNotificationChannelAsync } from 'expo-notifications/build/setNotificationChannelAsync';
 import { AndroidImportance } from 'expo-notifications/build/NotificationChannelManager.types';
 import { SchedulableTriggerInputTypes } from 'expo-notifications/build/Notifications.types';
+import { t } from '@/lib/i18n';
 import { deleteItem, getItem, setItem } from '@/lib/storage';
 import type { Task } from '@/api/client';
 
@@ -93,14 +94,14 @@ export async function syncTaskReminder(task: Task) {
 
   if (Platform.OS === 'android') {
     await setNotificationChannelAsync('default', {
-      name: 'Напоминания',
+      name: t('channelReminders'),
       importance: AndroidImportance.HIGH,
     });
   }
 
   const notificationId = await scheduleNotificationAsync({
     content: {
-      title: 'Напоминание',
+      title: t('reminder'),
       body: task.title,
       data: { taskId: task.id },
       ...(Platform.OS === 'android' ? { channelId: 'default' } : {}),

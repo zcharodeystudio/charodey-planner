@@ -3,14 +3,16 @@ import { api } from '@/api/client';
 import { leaveTo } from '@/components/back-button';
 import { ListCollection } from '@/components/list-collection';
 import { peekListsCache, readListsCache, writeListsCache } from '@/lib/planner-cache';
+import { useLocale } from '@/store/locale-context';
 import { usePlanner } from '@/store/planner-context';
 
 export default function ListsScreen() {
+  const { t } = useLocale();
   const planner = usePlanner();
   return (
     <ListCollection
-      title="Списки"
-      backLabel="Все задачи"
+      title={t('lists')}
+      backLabel={t('allTasks')}
       fallback="/(app)/(tabs)/today"
       onBack={() => {
         planner.apply({ listId: null, scope: 'all' });
@@ -23,7 +25,7 @@ export default function ListsScreen() {
       createList={(body) => api.createList(body)}
       updateList={(id, body) => api.updateList(id, body)}
       deleteList={(id) => api.deleteList(id)}
-      emptyDelete="Задачи останутся, просто без этого списка."
+      emptyDelete={t('tasksStay')}
       onDeleted={(id) => {
         if (planner.listId === id) planner.apply({ listId: null, scope: 'all' });
       }}

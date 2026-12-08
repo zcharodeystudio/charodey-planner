@@ -10,14 +10,19 @@ import { Button } from '@/components/ui/button';
 import { PasswordInput } from '@/components/ui/input';
 import { Screen } from '@/components/ui/screen';
 import { getErrorMessage } from '@/lib/errors';
+import { LOCALES, localizeMessage } from '@/lib/i18n';
 import { remindersEnabled, setRemindersEnabled } from '@/lib/notifications';
 import { showToast } from '@/lib/toast';
 import { useAuth } from '@/store/auth-context';
+import { useLocale } from '@/store/locale-context';
 import { SORTS, usePlanner } from '@/store/planner-context';
 import { useTheme } from '@/store/theme-context';
 import { colors, radii, spacing } from '@/theme/theme';
 
+const LOCALE_LABEL = { ru: 'Русский', en: 'English' } as const;
+
 export default function SettingsScreen() {
+  const { t, locale, setLocale } = useLocale();
   const theme = useTheme();
   const planner = usePlanner();
   const { changePassword, deleteAccount } = useAuth();
@@ -25,6 +30,7 @@ export default function SettingsScreen() {
   const [reminders, setReminders] = useState(true);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
+  const [languageOpen, setLanguageOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [currentPassword, setCurrentPassword] = useState('');
   const [nextPassword, setNextPassword] = useState('');
@@ -50,7 +56,7 @@ export default function SettingsScreen() {
       if (state === 'denied') {
         setReminders(false);
         void setRemindersEnabled(false);
-        showToast('Уведомления запрещены в настройках телефона');
+        showToast(t('notificationsDenied'));
       }
     });
   };
@@ -75,11 +81,11 @@ export default function SettingsScreen() {
   const savePassword = async () => {
     const parsed = passwordSchema.safeParse(nextPassword);
     if (!currentPassword) {
-      setPasswordError('Введите текущий пароль');
+      setPasswordError(t('enterCurrentPassword'));
       return;
     }
     if (!parsed.success) {
-      setPasswordError(parsed.error.issues[0]?.message ?? 'Введите новый пароль');
+      setPasswordError(localizeMessage(parsed.error.issues[0]?.message ?? t('enterNewPassword')));
       return;
     }
     setPasswordError('');
@@ -89,7 +95,7 @@ export default function SettingsScreen() {
       setCurrentPassword('');
       setNextPassword('');
       setPasswordOpen(false);
-      showToast('Пароль изменён');
+      showToast(t('passwordChanged'));
     } catch (error) {
       setPasswordError(getErrorMessage(error));
     } finally {
@@ -99,7 +105,7 @@ export default function SettingsScreen() {
 
   const removeAccount = async () => {
     if (!deletePassword) {
-      setDeleteError('Введите пароль');
+      setDeleteError(t('enterPassword'));
       return;
     }
     setDeleteError('');
@@ -116,15 +122,15 @@ export default function SettingsScreen() {
   return (
     <Screen>
       <View style={styles.top}>
-        <BackButton label="Профиль" fallback="/(app)/(tabs)/profile" />
-        <Text style={styles.heading}>Настройки</Text>
+        <BackButton label={t('profile')} fallback="/(app)/(tabs)/profile" />
+        <Text style={styles.heading}>{t('settings')}</Text>
       </View>
       <ScrollView contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + spacing.xl }]}>
         <View style={styles.card}>
           <View style={styles.row}>
             <View style={styles.copy}>
-              <Text style={styles.title}>Уведомления</Text>
-              <Text style={styles.hint}>Напоминание приходит в шторку телефона в выбранное время</Text>
+              <Text style={styles.title}>{t('notifications')}</Text>
+              <Text style={styles.hint}>{t('notificationsHint')}</Text>
             </View>
             <Switch value={reminders} onValueChange={toggleReminders} trackColor={{ true: theme.primary, false: colors.border }} thumbColor={colors.white} />
           </View>
@@ -132,17 +138,17 @@ export default function SettingsScreen() {
         <View style={styles.card}>
           <View style={styles.row}>
             <View style={styles.copy}>
-              <Text style={styles.title}>Новые задачи сверху</Text>
-              <Text style={styles.hint}>Выключено: в течение дня задачи идут по времени, с раннего к позднему</Text>
+              <Text style={styles.title}>{t('newOnTop')}</Text>
+              <Text style={styles.hint}>{t('newOnTopHint')}</Text>
             </View>
             <Switch value={planner.newOnTop} onValueChange={planner.setNewOnTop} trackColor={{ true: theme.primary, false: colors.border }} thumbColor={colors.white} />
           </View>
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel="Сортировка" onPress={() => setSortOpen(true)} style={styles.card}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('sort')} onPress={() => setSortOpen(true)} style={styles.card}>
           <View style={styles.row}>
             <View style={styles.copy}>
-              <Text style={styles.title}>Сортировка</Text>
-              <Text style={styles.hint}>{SORTS.find((item) => item.id === planner.sort)?.label ?? 'По времени'}</Text>
+              <Text style={styles.title}>{t('sort')}</Text>
+              <Text style={styles.hint}>{planner.sort === 'important' ? t('sortImportant') : t('sortTime')}</Text>
             </View>
             <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
           </View>
@@ -150,40 +156,76 @@ export default function SettingsScreen() {
         <View style={styles.card}>
           <View style={styles.row}>
             <View style={styles.copy}>
-              <Text style={styles.title}>Цвет</Text>
-              <Text style={styles.hint}>Акцент кнопок и вкладок</Text>
+              <Text style={styles.title}>{t('color')}</Text>
+              <Text style={styles.hint}>{t('colorHint')}</Text>
             </View>
             <PaletteButton color={theme.primary} open={paletteOpen} onOpenChange={setPaletteOpen} onColor={theme.setAccentColor} />
           </View>
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel="Пароль" onPress={openPassword} style={styles.card}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('language')} onPress={() => setLanguageOpen(true)} style={styles.card}>
           <View style={styles.row}>
             <View style={styles.copy}>
-              <Text style={styles.title}>Пароль</Text>
-              <Text style={styles.hint}>Сменить пароль</Text>
+              <Text style={styles.title}>{t('language')}</Text>
+              <Text style={styles.hint}>{LOCALE_LABEL[locale]}</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
+          </View>
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('password')} onPress={openPassword} style={styles.card}>
+          <View style={styles.row}>
+            <View style={styles.copy}>
+              <Text style={styles.title}>{t('password')}</Text>
+              <Text style={styles.hint}>{t('changePassword')}</Text>
             </View>
             <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
           </View>
         </Pressable>
         <Pressable accessibilityRole="button" onPress={() => setDeleteOpen(true)} style={styles.deleteRow}>
-          <Text style={styles.delete}>Удалить аккаунт</Text>
-          <Text style={styles.hint}>Задачи, заметки и списки удалятся вместе с аккаунтом</Text>
+          <Text style={styles.delete}>{t('deleteAccount')}</Text>
+          <Text style={styles.hint}>{t('deleteAccountHint')}</Text>
         </Pressable>
       </ScrollView>
       <Modal visible={sortOpen} transparent animationType="fade" onRequestClose={() => setSortOpen(false)}>
         <Pressable style={styles.backdrop} onPress={() => setSortOpen(false)}>
           <Pressable style={styles.dialog} onPress={() => undefined}>
-            <Text style={styles.title}>Сортировка</Text>
+            <Text style={styles.title}>{t('sort')}</Text>
             {SORTS.map((item) => {
               const active = planner.sort === item.id;
+              const sortLabel = item.id === 'important' ? t('sortImportant') : t('sortTime');
               return (
                 <Pressable
                   key={item.id}
                   accessibilityRole="button"
+                  accessibilityLabel={sortLabel}
                   onPress={() => chooseSort(item.id)}
                   style={styles.option}
                 >
-                  <Text style={[styles.optionText, active && styles.optionOn, active && { color: theme.primaryPressed }]}>{item.label}</Text>
+                  <Text style={[styles.optionText, active && styles.optionOn, active && { color: theme.primaryPressed }]}>{sortLabel}</Text>
+                  {active ? <Ionicons name="checkmark" size={18} color={theme.primary} /> : null}
+                </Pressable>
+              );
+            })}
+          </Pressable>
+        </Pressable>
+      </Modal>
+      <Modal visible={languageOpen} transparent animationType="fade" onRequestClose={() => setLanguageOpen(false)}>
+        <Pressable style={styles.backdrop} onPress={() => setLanguageOpen(false)}>
+          <Pressable style={styles.dialog} onPress={() => undefined}>
+            <Text style={styles.title}>{t('language')}</Text>
+            {LOCALES.map((item) => {
+              const active = locale === item;
+              return (
+                <Pressable
+                  key={item}
+                  accessibilityRole="button"
+                  accessibilityLabel={LOCALE_LABEL[item]}
+                  onPress={() => {
+                    setLocale(item);
+                    setLanguageOpen(false);
+                  }}
+                  style={styles.option}
+                >
+                  <Text style={[styles.optionText, active && styles.optionOn, active && { color: theme.primaryPressed }]}>{LOCALE_LABEL[item]}</Text>
                   {active ? <Ionicons name="checkmark" size={18} color={theme.primary} /> : null}
                 </Pressable>
               );
@@ -194,24 +236,24 @@ export default function SettingsScreen() {
       <Modal visible={passwordOpen} transparent animationType="fade" onRequestClose={closePassword}>
         <Pressable style={styles.backdrop} onPress={closePassword}>
           <Pressable style={styles.dialog} onPress={() => undefined}>
-            <Text style={styles.title}>Пароль</Text>
+            <Text style={styles.title}>{t('password')}</Text>
             <PasswordInput
-              label="Текущий пароль"
+              label={t('currentPassword')}
               value={currentPassword}
               onChangeText={editCurrentPassword}
             />
-            <PasswordInput label="Новый пароль" value={nextPassword} onChangeText={setNextPassword} error={passwordError} />
-            <Button title="Сохранить" onPress={() => void savePassword()} loading={changing} />
+            <PasswordInput label={t('newPassword')} value={nextPassword} onChangeText={setNextPassword} error={passwordError} />
+            <Button title={t('save')} onPress={() => void savePassword()} loading={changing} />
           </Pressable>
         </Pressable>
       </Modal>
       <Modal visible={deleteOpen} transparent animationType="fade" onRequestClose={() => setDeleteOpen(false)}>
         <Pressable style={styles.backdrop} onPress={() => setDeleteOpen(false)}>
           <Pressable style={styles.dialog} onPress={() => undefined}>
-            <Text style={styles.title}>Удалить аккаунт?</Text>
-            <Text style={styles.hint}>Это нельзя отменить. Введите пароль.</Text>
+            <Text style={styles.title}>{t('deleteAccountTitle')}</Text>
+            <Text style={styles.hint}>{t('deleteAccountBody')}</Text>
             <PasswordInput
-              label="Пароль"
+              label={t('password')}
               value={deletePassword}
               onChangeText={(value) => {
                 setDeletePassword(value);
@@ -219,7 +261,7 @@ export default function SettingsScreen() {
               }}
               error={deleteError}
             />
-            <Button title="Удалить" variant="danger" onPress={() => void removeAccount()} loading={deleting} />
+            <Button title={t('delete')} variant="danger" onPress={() => void removeAccount()} loading={deleting} />
           </Pressable>
         </Pressable>
       </Modal>

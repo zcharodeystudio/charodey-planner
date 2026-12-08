@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { PanResponder, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { TaskStep } from '@/api/client';
+import { useLocale } from '@/store/locale-context';
 import { useTheme } from '@/store/theme-context';
 import { colors, spacing } from '@/theme/theme';
 
@@ -100,6 +101,8 @@ function StepRow({
   onMove: (index: number, dy: number) => void;
   onDrop: (index: number) => void;
 }) {
+  const { t } = useLocale();
+  const stepLabel = step.done ? t('restoreStep') : t('completeStep');
   const armed = useRef(false);
   const handlers = useRef({ index, onArm, onMove, onDrop });
   handlers.current = { index, onArm, onMove, onDrop };
@@ -128,7 +131,7 @@ function StepRow({
 
   return (
     <View style={[styles.step, lifted && styles.lifted]}>
-      <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: step.done }} accessibilityLabel={step.done ? 'Вернуть шаг' : 'Выполнить шаг'} onPress={onToggle} hitSlop={6}>
+      <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: step.done }} accessibilityLabel={stepLabel} onPress={onToggle} hitSlop={6}>
         <Ionicons name={step.done ? 'checkbox' : 'square-outline'} size={20} color={color} />
       </Pressable>
       <TextInput
@@ -137,10 +140,10 @@ function StepRow({
         maxLength={maxLength}
         style={[styles.input, step.done && styles.done]}
       />
-      <View accessibilityLabel="Перетащить шаг" {...pan.panHandlers} style={styles.grip}>
+      <View accessibilityLabel={t('dragStep')} {...pan.panHandlers} style={styles.grip}>
         <Ionicons name="reorder-three" size={22} color={colors.textSecondary} />
       </View>
-      <Pressable accessibilityLabel="Удалить шаг" onPress={onRemove} hitSlop={6}>
+      <Pressable accessibilityLabel={t('deleteStep')} onPress={onRemove} hitSlop={6}>
         <Ionicons name="close" size={18} color={colors.textSecondary} />
       </Pressable>
     </View>

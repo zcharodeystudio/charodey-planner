@@ -1,3 +1,5 @@
+import { getLocale, t } from '@/lib/i18n';
+
 const MONTHS = [
   'январь',
   'февраль',
@@ -28,7 +30,12 @@ const MONTHS_GENITIVE = [
   'декабря',
 ];
 
-export const WEEKDAYS = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'];
+const WEEKDAYS_EN = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const MONTHS_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+export function weekdayLabels() {
+  return getLocale() === 'en' ? WEEKDAYS_EN : ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'];
+}
 
 export function todayISO() {
   return formatISODate(new Date());
@@ -60,10 +67,10 @@ export function upcomingMonday(now = new Date()) {
 export function datePresets(now = new Date()) {
   const today = formatISODate(now);
   return [
-    { id: 'now', label: 'Сейчас', date: today, time: clock(now) },
-    { id: 'today', label: 'Сегодня', date: today, time: null as string | null },
-    { id: 'tomorrow', label: 'Завтра', date: shiftDays(today, 1), time: null as string | null },
-    { id: 'monday', label: 'Пн 9:00', date: upcomingMonday(now), time: '09:00' },
+    { id: 'now', label: t('now'), date: today, time: clock(now) },
+    { id: 'today', label: t('today'), date: today, time: null as string | null },
+    { id: 'tomorrow', label: t('tomorrow'), date: shiftDays(today, 1), time: null as string | null },
+    { id: 'monday', label: t('mondayAtNine'), date: upcomingMonday(now), time: '09:00' },
   ];
 }
 
@@ -80,15 +87,17 @@ export function parseISODate(value: string) {
 
 export function formatLongDate(value: string) {
   const date = parseISODate(value);
+  if (getLocale() === 'en') return `${MONTHS_EN[date.getMonth()]} ${date.getDate()}`;
   return `${date.getDate()} ${MONTHS_GENITIVE[date.getMonth()]}`;
 }
 
 export function formatDayLabel(value: string, today = todayISO()) {
-  return value === today ? 'Сегодня' : formatLongDate(value);
+  return value === today ? t('today') : formatLongDate(value);
 }
 
 export function formatMonthTitle(year: number, month: number) {
-  return `${MONTHS[month]} ${year}`;
+  const name = getLocale() === 'en' ? MONTHS_EN[month] : MONTHS[month];
+  return `${name} ${year}`;
 }
 
 export function shiftDays(value: string, days: number) {

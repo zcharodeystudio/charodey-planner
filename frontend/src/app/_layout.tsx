@@ -11,6 +11,7 @@ import { ToastHost } from '@/components/toast-host';
 import { configureNotifications } from '@/lib/notifications';
 import { colors } from '@/theme/theme';
 import { AuthProvider, useAuth } from '@/store/auth-context';
+import { LocaleProvider } from '@/store/locale-context';
 import { ThemeProvider } from '@/store/theme-context';
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
@@ -53,6 +54,7 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={styles.root}>
       <SafeAreaProvider>
+        <LocaleProvider>
         <ThemeProvider>
         <AuthProvider>
           <SplashGate>
@@ -68,6 +70,7 @@ export default function RootLayout() {
           </SplashGate>
         </AuthProvider>
         </ThemeProvider>
+        </LocaleProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

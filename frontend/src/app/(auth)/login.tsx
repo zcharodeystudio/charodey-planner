@@ -9,10 +9,13 @@ import { Input, PasswordInput } from '@/components/ui/input';
 import { getErrorMessage } from '@/lib/errors';
 import { getLastTab, tabHref } from '@/lib/last-tab';
 import { showToast } from '@/lib/toast';
+import { localizeMessage } from '@/lib/i18n';
 import { useAuth } from '@/store/auth-context';
+import { useLocale } from '@/store/locale-context';
 import { spacing } from '@/theme/theme';
 
 export default function LoginScreen() {
+  const { t } = useLocale();
   const { login, isAuthenticating } = useAuth();
   const [step, setStep] = useState(0);
   const [email, setEmail] = useState('');
@@ -24,7 +27,7 @@ export default function LoginScreen() {
   const goPassword = () => {
     const parsed = loginSchema.shape.email.safeParse(email);
     if (!parsed.success) {
-      setEmailError(parsed.error.issues[0]?.message ?? 'Введите корректный email');
+      setEmailError(localizeMessage(parsed.error.issues[0]?.message ?? t('badEmail')));
       return;
     }
     setEmailError(undefined);
@@ -35,8 +38,8 @@ export default function LoginScreen() {
     const parsed = loginSchema.safeParse({ email, password });
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
-      if (issue?.path[0] === 'password') setPasswordError(issue.message);
-      else setEmailError(issue?.message);
+      if (issue?.path[0] === 'password') setPasswordError(localizeMessage(issue.message));
+      else setEmailError(localizeMessage(issue?.message ?? ''));
       return;
     }
     setPasswordError(undefined);
@@ -53,8 +56,8 @@ export default function LoginScreen() {
 
   return (
     <AuthScreen
-      title={step === 0 ? 'Введите email' : 'Введите пароль'}
-      subtitle={step === 0 ? 'Войдите в свой планировщик' : email.trim()}
+      title={step === 0 ? t('enterEmail') : t('enterPasswordTitle')}
+      subtitle={step === 0 ? t('signInSubtitle') : email.trim()}
       step={step + 1}
       totalSteps={2}
       onBack={step === 0 ? () => router.back() : () => setStep(0)}
@@ -62,11 +65,11 @@ export default function LoginScreen() {
       footer={
         <View style={styles.footer}>
           {step === 0 ? (
-            <Button title="Дальше" onPress={goPassword} />
+            <Button title={t('next')} onPress={goPassword} />
           ) : (
-            <Button title="Войти" onPress={() => void submit()} loading={isAuthenticating} />
+            <Button title={t('signIn')} onPress={() => void submit()} loading={isAuthenticating} />
           )}
-          <AuthFooter prompt="Нет аккаунта?" action="Создать" onPress={() => router.replace('/(auth)/register' as Href)} />
+          <AuthFooter prompt={t('noAccount')} action={t('create')} onPress={() => router.replace('/(auth)/register' as Href)} />
         </View>
       }
     >
@@ -88,7 +91,7 @@ export default function LoginScreen() {
       ) : (
         <View style={styles.form}>
           <PasswordInput
-            label="Пароль"
+            label={t('password')}
             value={password}
             onChangeText={(value) => {
               setPassword(value);

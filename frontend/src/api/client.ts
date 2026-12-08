@@ -1,5 +1,6 @@
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
+import { t } from '@/lib/i18n';
 import { deleteItem, getItem, setItem } from '@/lib/storage';
 
 function resolveApiUrl() {
@@ -225,7 +226,7 @@ async function request<T>(path: string, init: RequestInit = {}, retry = true): P
   try {
     response = await fetch(`${API_URL}${path}`, { ...init, headers });
   } catch {
-    throw new ApiError('Нет связи с сервером. Проверьте, что бэкенд запущен.');
+    throw new ApiError(t('noConnection'));
   }
 
   const skipRefresh = path === '/auth/login' || path === '/auth/register' || path === '/auth/refresh';
@@ -247,9 +248,9 @@ async function readError(response: Response) {
     if (Array.isArray(body.message)) return body.message.join('\n');
     if (typeof body.message === 'string') return body.message;
   } catch {
-    return 'Не удалось выполнить запрос';
+    return t('requestFailed');
   }
-  return 'Не удалось выполнить запрос';
+  return t('requestFailed');
 }
 
 export const api = {

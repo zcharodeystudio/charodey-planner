@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import type { Task } from '@/api/client';
 import { DoneMark, DoneTitle } from '@/components/done-mark';
 import { formatLongDate, formatTime, isOverdue, todayISO } from '@/lib/dates';
+import { useLocale } from '@/store/locale-context';
 import { useTheme } from '@/store/theme-context';
 import { colors, radii, spacing } from '@/theme/theme';
 
@@ -20,27 +21,25 @@ interface ITaskCardProps {
   onToggleStep?: (stepId: string) => void;
 }
 
-const TOGGLE_LABELS = {
-  busy: 'Создаём повтор',
-  done: 'Вернуть',
-  open: 'Выполнить',
-} as const;
-
-function progressCaption(task: Task) {
+function progressCaption(task: Task, ofLabel: (done: number, total: number) => string) {
   if (!task.trackProgress || !task.progressTotal) return '';
   const done = Math.min(9999, task.progressDone || 0);
   if (task.progressTotal > 99) return String(done);
-  return `${done} из ${task.progressTotal}`;
+  return ofLabel(done, task.progressTotal);
 }
 
 export function TaskCard({ task, busy, listColor, listName, onOpenList, onPress, onToggle, onFavorite, onImportant, onToggleStep }: ITaskCardProps) {
+  const { t } = useLocale();
   const theme = useTheme();
   const [open, setOpen] = useState(false);
   const steps = task.steps ?? [];
   const doneSteps = steps.filter((step) => step.done).length;
   const today = todayISO();
-  const progress = progressCaption(task);
-  const toggleLabel = busy ? TOGGLE_LABELS.busy : task.done ? TOGGLE_LABELS.done : TOGGLE_LABELS.open;
+  const progress = progressCaption(task, (done, total) => t('progressOf', { done, total }));
+  const toggleLabel = busy ? t('creatingRepeat') : task.done ? t('restoreTask') : t('completeTask');
+  const importantLabel = task.important ? t('removeImportant') : t('markImportant');
+  const favoriteLabel = task.favorite ? t('removeFavorite') : t('addFavorite');
+  const dueLabel = task.dueDate ? t('duePrefix', { date: task.dueDate === today ? t('today') : formatLongDate(task.dueDate) }) : '';
   return (
       <Pressable
         onPress={onPress}
@@ -57,10 +56,10 @@ export function TaskCard({ task, busy, listColor, listName, onOpenList, onPress,
         <View style={styles.body}>
           <View style={styles.titleRow}>
             <DoneTitle text={task.title} done={task.done} style={styles.title} />
-            <Pressable accessibilityLabel={task.important ? 'Убрать важность' : 'Отметить важным'} onPress={onImportant} hitSlop={8}>
+            <Pressable accessibilityLabel={importantLabel} onPress={onImportant} hitSlop={8}>
               <Ionicons name={task.important ? 'flag' : 'flag-outline'} size={16} color={task.important ? '#F97316' : colors.inkMuted} />
             </Pressable>
-            <Pressable accessibilityLabel={task.favorite ? 'Убрать из избранного' : 'В избранное'} onPress={onFavorite} hitSlop={8}>
+            <Pressable accessibilityLabel={favoriteLabel} onPress={onFavorite} hitSlop={8}>
               <Ionicons name={task.favorite ? 'star' : 'star-outline'} size={18} color={task.favorite ? '#F59E0B' : colors.textSecondary} />
             </Pressable>
           </View>
@@ -77,7 +76,7 @@ export function TaskCard({ task, busy, listColor, listName, onOpenList, onPress,
                 </Text>
               </Pressable>
             ) : null}
-            {task.dueDate ? <Text style={styles.due}>до {task.dueDate === today ? 'сегодня' : formatLongDate(task.dueDate)}</Text> : null}
+            {task.dueDate ? <Text style={styles.due}>{dueLabel}</Text> : null}
             {task.time ? <Text style={[styles.metaText, { color: theme.primaryPressed }]}>{task.time}</Text> : null}
             {task.remindAt ? (
               <View style={styles.reminder}>
@@ -91,14 +90,14 @@ export function TaskCard({ task, busy, listColor, listName, onOpenList, onPress,
             {progress && <Text style={styles.progress}>{progress}</Text>}
             {task.files?.length ? <Ionicons name="attach" size={14} color={colors.textSecondary} /> : null}
             {steps.length ? (
-              <Pressable accessibilityLabel={open ? 'Свернуть шаги' : 'Развернуть шаги'} onPress={() => setOpen((value) => !value)} hitSlop={6} style={styles.stepsToggle}>
+              <Pressable accessibilityLabel={open ? t('collapseSteps') : t('expandSteps')} onPress={() => setOpen((value) => !value)} hitSlop={6} style={styles.stepsToggle}>
                 <Text style={styles.metaText}>
                   {doneSteps}/{steps.length}
                 </Text>
                 <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={14} color={colors.inkMuted} />
               </Pressable>
             ) : null}
-            {task.isEvent ? <Text style={styles.eventLabel}>Событие</Text> : null}
+            {task.isEvent ? <Text style={styles.eventLabel}>{t('event')}</Text> : null}
           </View>
           {open && steps.length ? (
             <View style={styles.steps}>

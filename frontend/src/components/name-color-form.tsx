@@ -1,6 +1,7 @@
 import { StyleSheet, TextInput, View } from 'react-native';
 import { PaletteButton } from '@/components/color-wheel';
 import { Button } from '@/components/ui/button';
+import { useLocale } from '@/store/locale-context';
 import { colors, radii, spacing } from '@/theme/theme';
 
 export function NameColorForm({
@@ -12,7 +13,7 @@ export function NameColorForm({
   onPaletteOpen,
   onColor,
   onSubmit,
-  submitTitle = 'Создать',
+  submitTitle,
 }: {
   placeholder: string;
   value: string;
@@ -24,6 +25,8 @@ export function NameColorForm({
   onSubmit: () => void;
   submitTitle?: string;
 }) {
+  const { t } = useLocale();
+  const action = submitTitle || t('create');
   return (
     <View style={styles.create}>
       <View style={styles.nameRow}>
@@ -39,7 +42,7 @@ export function NameColorForm({
         />
         <PaletteButton color={color} open={paletteOpen} onOpenChange={onPaletteOpen} onColor={onColor} />
       </View>
-      <Button title={submitTitle} onPress={onSubmit} />
+      <Button title={action} onPress={onSubmit} />
     </View>
   );
 }

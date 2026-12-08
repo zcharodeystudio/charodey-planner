@@ -9,10 +9,13 @@ import { Input, PasswordInput } from '@/components/ui/input';
 import { getErrorMessage } from '@/lib/errors';
 import { getLastTab, tabHref } from '@/lib/last-tab';
 import { showToast } from '@/lib/toast';
+import { localizeMessage } from '@/lib/i18n';
 import { useAuth } from '@/store/auth-context';
+import { useLocale } from '@/store/locale-context';
 import { colors, spacing } from '@/theme/theme';
 
 export default function RegisterScreen() {
+  const { t } = useLocale();
   const { register, isAuthenticating } = useAuth();
   const [step, setStep] = useState(0);
   const [name, setName] = useState('');
@@ -26,8 +29,8 @@ export default function RegisterScreen() {
   const goPassword = () => {
     const nameResult = registerSchema.shape.name.safeParse(name);
     const emailResult = registerSchema.shape.email.safeParse(email);
-    setNameError(nameResult.success ? undefined : nameResult.error.issues[0]?.message);
-    setEmailError(emailResult.success ? undefined : emailResult.error.issues[0]?.message);
+    setNameError(nameResult.success ? undefined : localizeMessage(nameResult.error.issues[0]?.message ?? ''));
+    setEmailError(emailResult.success ? undefined : localizeMessage(emailResult.error.issues[0]?.message ?? ''));
     if (nameResult.success && emailResult.success) setStep(1);
   };
 
@@ -36,13 +39,13 @@ export default function RegisterScreen() {
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
       const field = issue?.path[0];
-      if (field === 'password') setPasswordError(issue?.message);
+      if (field === 'password') setPasswordError(localizeMessage(issue?.message ?? ''));
       if (field === 'email') {
-        setEmailError(issue?.message);
+        setEmailError(localizeMessage(issue?.message ?? ''));
         setStep(0);
       }
       if (field === 'name') {
-        setNameError(issue?.message);
+        setNameError(localizeMessage(issue?.message ?? ''));
         setStep(0);
       }
       return;
@@ -61,8 +64,8 @@ export default function RegisterScreen() {
 
   return (
     <AuthScreen
-      title={step === 0 ? 'Создайте аккаунт' : 'Придумайте пароль'}
-      subtitle={step === 0 ? 'Имя и почта, чтобы сохранить ваши задачи' : email.trim()}
+      title={step === 0 ? t('createAccountTitle') : t('thinkPassword')}
+      subtitle={step === 0 ? t('nameAndEmail') : email.trim()}
       step={step + 1}
       totalSteps={2}
       onBack={step === 0 ? () => router.back() : () => setStep(0)}
@@ -70,25 +73,25 @@ export default function RegisterScreen() {
       footer={
         <View style={styles.footer}>
           {step === 0 ? (
-            <Button title="Дальше" onPress={goPassword} />
+            <Button title={t('next')} onPress={goPassword} />
           ) : (
-            <Button title="Зарегистрироваться" onPress={() => void submit()} loading={isAuthenticating} />
+            <Button title={t('register')} onPress={() => void submit()} loading={isAuthenticating} />
           )}
-          <AuthFooter prompt="Уже есть аккаунт?" action="Войти" onPress={() => router.replace('/(auth)/login' as Href)} />
+          <AuthFooter prompt={t('alreadyAccount')} action={t('signIn')} onPress={() => router.replace('/(auth)/login' as Href)} />
         </View>
       }
     >
       {step === 0 ? (
         <View style={styles.form}>
           <Input
-            label="Имя"
+            label={t('name')}
             value={name}
             onChangeText={(value) => {
               setName(value);
               setNameError(undefined);
             }}
             autoComplete="name"
-            placeholder="Карина"
+            placeholder={t('namePlaceholder')}
             error={nameError}
           />
           <Input
@@ -109,7 +112,7 @@ export default function RegisterScreen() {
       ) : (
         <View style={styles.form}>
           <PasswordInput
-            label="Пароль"
+            label={t('password')}
             value={password}
             onChangeText={(value) => {
               setPassword(value);
@@ -118,7 +121,7 @@ export default function RegisterScreen() {
             error={passwordError}
             onEnter={() => void submit()}
           />
-          <Text style={styles.hint}>Не короче 8 символов.</Text>
+          <Text style={styles.hint}>{t('passwordHint')}</Text>
           <ErrorBanner message={generalError} />
         </View>
       )}

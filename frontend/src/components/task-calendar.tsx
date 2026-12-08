@@ -2,7 +2,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { occursOn } from '@charodey/validation';
 import type { Task } from '@/api/client';
-import { WEEKDAYS, formatDayLabel, formatMonthTitle, monthCells, parseISODate, shiftDays, startOfWeek, todayISO, weekDays } from '@/lib/dates';
+import { weekdayLabels, formatDayLabel, formatMonthTitle, monthCells, parseISODate, shiftDays, startOfWeek, todayISO, weekDays } from '@/lib/dates';
+import { useLocale } from '@/store/locale-context';
 import { useTheme } from '@/store/theme-context';
 import { colors, radii, spacing } from '@/theme/theme';
 
@@ -23,7 +24,9 @@ export function TaskCalendar({
   onOpen: (task: Task) => void;
   onOpenDay?: (day: string) => void;
 }) {
+  const { t } = useLocale();
   const theme = useTheme();
+  const weekdays = weekdayLabels();
   const today = todayISO();
   const parsed = parseISODate(anchor);
   const days = mode === 'week' ? weekDays(anchor) : [];
@@ -34,17 +37,17 @@ export function TaskCalendar({
   return (
     <View style={styles.wrap}>
       <View style={styles.toolbar}>
-        <Pressable accessibilityLabel="Назад" hitSlop={8} onPress={() => onAnchor(mode === 'week' ? shiftDays(startOfWeek(anchor), -7) : shiftMonth(anchor, -1))}>
+        <Pressable accessibilityLabel={t('back')} hitSlop={8} onPress={() => onAnchor(mode === 'week' ? shiftDays(startOfWeek(anchor), -7) : shiftMonth(anchor, -1))}>
           <Ionicons name="chevron-back" size={22} color={colors.text} />
         </Pressable>
         <Text style={styles.title}>{mode === 'week' ? formatDayLabel(startOfWeek(anchor)) : formatMonthTitle(parsed.getFullYear(), parsed.getMonth())}</Text>
-        <Pressable accessibilityLabel="Вперёд" hitSlop={8} onPress={() => onAnchor(mode === 'week' ? shiftDays(startOfWeek(anchor), 7) : shiftMonth(anchor, 1))}>
+        <Pressable accessibilityLabel={t('forward')} hitSlop={8} onPress={() => onAnchor(mode === 'week' ? shiftDays(startOfWeek(anchor), 7) : shiftMonth(anchor, 1))}>
           <Ionicons name="chevron-forward" size={22} color={colors.text} />
         </Pressable>
         <View style={styles.modes}>
           {(['week', 'month'] as const).map((item) => (
             <Pressable key={item} onPress={() => onMode(item)} style={[styles.mode, mode === item && { backgroundColor: theme.primaryMuted }]}>
-              <Text style={[styles.modeText, mode === item && { color: theme.primaryPressed }]}>{item === 'week' ? 'Неделя' : 'Месяц'}</Text>
+              <Text style={[styles.modeText, mode === item && { color: theme.primaryPressed }]}>{item === 'week' ? t('week') : t('month')}</Text>
             </Pressable>
           ))}
         </View>
@@ -54,7 +57,7 @@ export function TaskCalendar({
           {days.map((day, index) => (
             <View key={day} style={[styles.column, day === today && { borderColor: theme.primary }]}>
               <Pressable onPress={() => onOpenDay?.(day)}>
-                <Text style={[styles.dayName, day === today && { color: theme.primaryPressed }]}>{WEEKDAYS[index]}</Text>
+                <Text style={[styles.dayName, day === today && { color: theme.primaryPressed }]}>{weekdays[index]}</Text>
                 <Text style={[styles.dayNum, day === today && { color: theme.primaryPressed }]}>{Number(day.slice(8))}</Text>
               </Pressable>
               {onDay(day).map((task) => (
@@ -70,7 +73,7 @@ export function TaskCalendar({
       ) : (
         <View>
           <View style={styles.weekNames}>
-            {WEEKDAYS.map((name) => (
+            {weekdays.map((name) => (
               <Text key={name} style={styles.weekName}>
                 {name}
               </Text>

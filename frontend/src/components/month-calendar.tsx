@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
-import { WEEKDAYS, formatMonthTitle, monthCells, todayISO } from '@/lib/dates';
+import { weekdayLabels, formatMonthTitle, monthCells, todayISO } from '@/lib/dates';
+import { useLocale } from '@/store/locale-context';
 import { useTheme } from '@/store/theme-context';
 import { colors, radii, spacing } from '@/theme/theme';
 
@@ -19,7 +20,9 @@ type MonthCalendarProps = {
 };
 
 export function MonthCalendar({ year, month, selected, marked, onSelect, onPrev, onNext, embedded, rangeStart, rangeEnd }: MonthCalendarProps) {
+  useLocale();
   const theme = useTheme();
+  const weekdays = weekdayLabels();
   const today = todayISO();
   const cells = monthCells(year, month);
 
@@ -35,7 +38,7 @@ export function MonthCalendar({ year, month, selected, marked, onSelect, onPrev,
         </Pressable>
       </View>
       <View style={styles.weekdays}>
-        {WEEKDAYS.map((day) => (
+        {weekdays.map((day) => (
           <Text key={day} style={styles.weekday}>
             {day}
           </Text>
