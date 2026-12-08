@@ -84,6 +84,8 @@ export function TaskList({ date, tools = false }: { date: string; tools?: boolea
   const [whenOpen, setWhenOpen] = useState(false);
   const [lift, setLift] = useState(0);
   const [swipeKey, setSwipeKey] = useState(0);
+  const [pendingId, setPendingId] = useState<string | null>(null);
+  const pendingRef = useRef<string | null>(null);
   const [savingQuick, setSavingQuick] = useState(false);
   const [collapsedDays, setCollapsedDays] = useState<Set<string>>(() => new Set());
   const savingQuickRef = useRef(false);
@@ -144,7 +146,7 @@ export function TaskList({ date, tools = false }: { date: string; tools?: boolea
         let cached = await readViewTasks(userId, viewKey, date);
         if (!cached && tasksRef.current.length === 0) cached = peekLatestTasks(userId) ?? (await readLatestTasks(userId));
         if (token !== loadGen.current || localRev.current !== revision) return;
-        if (cached) {
+        if (cached && tasksRef.current.length === 0) {
           showedCache = true;
           keep(cached.tasks.map(normalize), cached.lists);
           setLoading(false);
@@ -295,10 +297,16 @@ export function TaskList({ date, tools = false }: { date: string; tools?: boolea
   }, []);
 
   const toggle = async (task: Task) => {
+    if (pendingRef.current) return;
     const next = !task.done;
+    const repeating = Boolean(next && task.repeat && task.repeat !== 'none');
+    if (repeating) {
+      pendingRef.current = task.id;
+      setPendingId(task.id);
+    }
     publish((current) => current.map((item) => (item.id === task.id ? { ...item, done: next } : item)));
     try {
-      if (next && task.repeat && task.repeat !== 'none') {
+      if (repeating) {
         const result = await completeTask(task);
         const done = normalize(result.done);
         const spawned = result.spawned ? normalize(result.spawned) : null;
@@ -314,6 +322,11 @@ export function TaskList({ date, tools = false }: { date: string; tools?: boolea
     } catch (err) {
       publish((current) => current.map((item) => (item.id === task.id ? task : item)));
       showToast(getErrorMessage(err));
+    } finally {
+      if (repeating) {
+        pendingRef.current = null;
+        setPendingId(null);
+      }
     }
   };
 
@@ -623,6 +636,7 @@ export function TaskList({ date, tools = false }: { date: string; tools?: boolea
                     <View style={drag?.task.id === row.task.id ? styles.lifted : undefined}>
                       <TaskCard
                         task={row.task}
+                        busy={pendingId === row.task.id}
                         {...taskBadges(row.task, lists, !planner.listId)}
                         onOpenList={
                           row.task.listId

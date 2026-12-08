@@ -50,8 +50,8 @@ export async function completeTask(task: Task) {
       ...(nextDate ? { repeat: 'none' as const, repeatDays: [] } : {}),
       ...(tracking ? { trackProgress: true, progressDone, progressTotal } : {}),
     });
-    await syncTaskReminder(done);
-    if (spawned) await syncTaskReminder(spawned);
+    void syncTaskReminder(done).catch(() => undefined);
+    if (spawned) void syncTaskReminder(spawned).catch(() => undefined);
     return { done, spawned };
   } catch (error) {
     if (spawned) await api.deleteTask(spawned.id).catch(() => undefined);

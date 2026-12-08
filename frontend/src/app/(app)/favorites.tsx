@@ -22,6 +22,8 @@ export default function FavoritesScreen() {
   const stored = user?.id ? peekTasksCache(user.id, 'favorites') : null;
   const [tasks, setTasks] = useState<Task[]>(() => stored?.tasks ?? []);
   const [loading, setLoading] = useState(!stored);
+  const [pendingId, setPendingId] = useState<string | null>(null);
+  const pendingRef = useRef<string | null>(null);
   const localRev = useRef(0);
   const tasksRef = useRef(tasks);
   tasksRef.current = tasks;
@@ -36,7 +38,7 @@ export default function FavoritesScreen() {
     if (user?.id) {
       const cached = peekTasksCache(user.id, 'favorites') ?? (await readTasksCache(user.id, 'favorites'));
       if (localRev.current !== revision) return;
-      if (cached) {
+      if (cached && tasksRef.current.length === 0) {
         showed = true;
         keep(cached.tasks);
         setLoading(false);
@@ -73,10 +75,16 @@ export default function FavoritesScreen() {
   };
 
   const toggle = async (task: Task) => {
+    if (pendingRef.current) return;
     const next = !task.done;
+    const repeating = Boolean(next && task.repeat && task.repeat !== 'none');
+    if (repeating) {
+      pendingRef.current = task.id;
+      setPendingId(task.id);
+    }
     publish((current) => current.map((item) => (item.id === task.id ? { ...item, done: next } : item)));
     try {
-      if (next && task.repeat && task.repeat !== 'none') {
+      if (repeating) {
         const result = await completeTask(task);
         publish((current) => {
           const replaced = current.map((item) => (item.id === result.done.id ? result.done : item));
@@ -89,6 +97,11 @@ export default function FavoritesScreen() {
     } catch (error) {
       publish((current) => current.map((item) => (item.id === task.id ? task : item)));
       showToast(getErrorMessage(error));
+    } finally {
+      if (repeating) {
+        pendingRef.current = null;
+        setPendingId(null);
+      }
     }
   };
 
@@ -160,6 +173,7 @@ export default function FavoritesScreen() {
             <SwipeToDelete key={task.id} onDelete={() => void remove(task)}>
               <TaskCard
                 task={task}
+                busy={pendingId === task.id}
                 onPress={() => router.push(`/(app)/task/${task.id}` as Href)}
                 onToggle={() => void toggle(task)}
                 onFavorite={() => void unfavorite(task)}

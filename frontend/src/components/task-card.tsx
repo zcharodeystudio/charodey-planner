@@ -1,14 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Task } from '@/api/client';
 import { DoneMark, DoneTitle } from '@/components/done-mark';
 import { formatLongDate, formatTime, isOverdue, todayISO } from '@/lib/dates';
 import { useTheme } from '@/store/theme-context';
 import { colors, radii, spacing } from '@/theme/theme';
 
-type TaskCardProps = {
+interface ITaskCardProps {
   task: Task;
+  busy?: boolean;
   listColor?: string;
   listName?: string;
   onOpenList?: () => void;
@@ -17,7 +18,13 @@ type TaskCardProps = {
   onFavorite: () => void;
   onImportant?: () => void;
   onToggleStep?: (stepId: string) => void;
-};
+}
+
+const TOGGLE_LABELS = {
+  busy: 'Создаём повтор',
+  done: 'Вернуть',
+  open: 'Выполнить',
+} as const;
 
 function progressCaption(task: Task) {
   if (!task.trackProgress || !task.progressTotal) return '';
@@ -26,13 +33,14 @@ function progressCaption(task: Task) {
   return `${done} из ${task.progressTotal}`;
 }
 
-export function TaskCard({ task, listColor, listName, onOpenList, onPress, onToggle, onFavorite, onImportant, onToggleStep }: TaskCardProps) {
+export function TaskCard({ task, busy, listColor, listName, onOpenList, onPress, onToggle, onFavorite, onImportant, onToggleStep }: ITaskCardProps) {
   const theme = useTheme();
   const [open, setOpen] = useState(false);
   const steps = task.steps ?? [];
   const doneSteps = steps.filter((step) => step.done).length;
   const today = todayISO();
   const progress = progressCaption(task);
+  const toggleLabel = busy ? TOGGLE_LABELS.busy : task.done ? TOGGLE_LABELS.done : TOGGLE_LABELS.open;
   return (
       <Pressable
         onPress={onPress}
@@ -43,8 +51,8 @@ export function TaskCard({ task, listColor, listName, onOpenList, onPress, onTog
           pressed && styles.pressed,
         ]}
       >
-        <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: task.done }} accessibilityLabel={task.done ? 'Вернуть' : 'Выполнить'} onPress={onToggle} hitSlop={8}>
-          <DoneMark done={task.done} color={theme.primary} />
+        <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: task.done, busy }} accessibilityLabel={toggleLabel} onPress={onToggle} disabled={busy} hitSlop={8}>
+          {busy ? <ActivityIndicator color={theme.primary} style={styles.busy} /> : <DoneMark done={task.done} color={theme.primary} />}
         </Pressable>
         <View style={styles.body}>
           <View style={styles.titleRow}>
@@ -127,6 +135,7 @@ const styles = StyleSheet.create({
     borderColor: '#E7A3B4',
   },
   pressed: { opacity: 0.92 },
+  busy: { width: 26, height: 26 },
   body: { flex: 1, gap: 4 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   title: { flex: 1, fontSize: 16, fontWeight: '700', color: colors.ink },

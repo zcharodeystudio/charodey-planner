@@ -116,6 +116,23 @@ const listId = (tools && task.listId) || undefined;
 <TaskCard listId={listId} />
 ```
 
+A user-facing string chosen by a condition lives in a named const. Do not write the phrases inside the JSX prop.
+
+```tsx
+// ❌ BAD
+accessibilityLabel={busy ? 'Создаём повтор' : task.done ? 'Вернуть' : 'Выполнить'}
+
+// ✅ GOOD
+const TOGGLE_LABELS = {
+  busy: 'Создаём повтор',
+  done: 'Вернуть',
+  open: 'Выполнить',
+} as const;
+const toggleLabel = busy ? TOGGLE_LABELS.busy : task.done ? TOGGLE_LABELS.done : TOGGLE_LABELS.open;
+
+<Pressable accessibilityLabel={toggleLabel} />
+```
+
 ## Derived data and drafts
 
 Use the construct that matches the data.

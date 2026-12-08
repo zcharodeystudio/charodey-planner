@@ -85,7 +85,9 @@ function persist() {
 }
 
 export async function writeJson(key: string, value: unknown) {
+  const raw = JSON.stringify(value);
+  memory.set(key, raw);
   await warmStore();
-  memory.set(key, JSON.stringify(value));
+  memory.set(key, raw);
   void persist();
 }
