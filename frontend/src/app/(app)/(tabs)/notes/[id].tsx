@@ -10,7 +10,7 @@ import { peekNoteListsCache, readNotesCache, writeNoteListsCache, writeNotesCach
 import { useAuth } from '@/store/auth-context';
 import { goBack, holdLeave } from '@/components/back-button';
 import { ConfirmModal } from '@/components/confirm-modal';
-import { blockSpans, clipNoteSpans, mergeSpans, SpanLine } from '@/components/span-line';
+import { blockSpans, clipNoteSpans, holdTail, markPlaced, mergeSpans, SpanLine } from '@/components/span-line';
 import { PageSkeleton } from '@/components/ui/skeleton';
 import { Screen } from '@/components/ui/screen';
 import { useAndroidBack } from '@/lib/android-back';
@@ -46,7 +46,7 @@ interface INoteBlockViewProps {
   followed: boolean;
   onChange: (block: NoteBlock) => void;
   onRemove: () => void;
-  onJoin: () => void;
+  onJoin: () => boolean;
   onSplit: (head: NoteSpan[], tail: NoteSpan[]) => void;
   onEnter: () => void;
   onFocus: (id: string | null) => void;
@@ -57,6 +57,7 @@ interface INoteBlockViewProps {
   onDragStart: (itemId: string, y: number) => void;
   onDragMove: (y: number) => void;
   onDragEnd: (y: number) => void;
+  backRef: RefObject<(() => boolean) | null>;
 }
 
 const ADDITIONS: { type: NoteBlock['type']; label: CopyKey; icon: keyof typeof Ionicons.glyphMap }[] = [
@@ -105,13 +106,19 @@ const noScrollBar = Platform.OS === 'web' ? ({ scrollbarWidth: 'none' } as objec
 
 function placeCaret(node: TextInput | null, at: number) {
   if (!node) return;
+  markPlaced(node);
+  const place = () => {
+    const input = node as TextInput & { setSelectionRange?: (start: number, end: number) => void };
+    if (Platform.OS === 'web') input.setSelectionRange?.(at, at);
+    else if (typeof node.setSelection === 'function') node.setSelection(at, at);
+  };
   try {
-    node.focus();
-    if (typeof node.setNativeProps === 'function') node.setNativeProps({ selection: { start: at, end: at } });
-    else (node as TextInput & { setSelectionRange?: (start: number, end: number) => void }).setSelectionRange?.(at, at);
+    if (!(typeof node.isFocused === 'function' && node.isFocused())) node.focus();
+    place();
   } catch {
     node.focus();
   }
+  if (Platform.OS !== 'web') requestAnimationFrame(place);
 }
 
 function NoteMarker({ label, onStart, onMove, onEnd, children }: INoteMarkerProps) {
@@ -177,10 +184,11 @@ export default function NoteScreen() {
   const [keyboard, setKeyboard] = useState(0);
   const [thumbHeight, setThumbHeight] = useState(0);
   const titleRef = useRef<TextInput>(null);
-  const rejectTitle = useRef(false);
+  const rejectTitle = useRef(true);
+  const backRef = useRef<(() => boolean) | null>(null);
+  const joinedAt = useRef(0);
   const pulled = useRef(false);
   const seed = useRef<NoteBlock>(emptyBlock('text'));
-  const opened = useRef<string | null>(null);
   const caretRef = useRef<Caret | null>(null);
   const dragRef = useRef<ItemDrag | null>(null);
   const scrollRef = useRef<ScrollView>(null);
@@ -225,7 +233,6 @@ export default function NoteScreen() {
       loadedId.current = id;
       edited.current = false;
       draftRef.current = null;
-      opened.current = null;
       seed.current = emptyBlock('text');
       setDraft(null);
     }
@@ -354,15 +361,6 @@ export default function NoteScreen() {
     };
   }, []);
 
-  useEffect(() => {
-    if (!draft || !id || opened.current === id) return;
-    opened.current = id;
-    if (draft.blocks.length) return;
-    caretRef.current = { id: seed.current.id, at: 0 };
-    setFocusId(seed.current.id);
-    setFocusTick((value) => value + 1);
-  }, [draft, id]);
-
   const leave = async () => {
     if (leaving.current || !id) return;
     leaving.current = true;
@@ -460,21 +458,27 @@ export default function NoteScreen() {
     writeBlocks(next, { id: created.id, at: 0 });
   };
   const joinBlock = (block: NoteBlock) => {
+    if (Date.now() - joinedAt.current < 160) return true;
+    return commitJoin(block);
+  };
+  const commitJoin = (block: NoteBlock) => {
+    joinedAt.current = Date.now();
     const blocks = live();
     const index = blocks.findIndex((item) => item.id === block.id);
     const previous = index > 0 ? blocks[index - 1] : null;
     const current = blockPlain(block);
     if (!previous) {
       if (!current) removeBlock(block.id);
-      return;
+      return !current;
     }
     if ((previous.type === 'text' || previous.type === 'heading') && (block.type === 'text' || block.type === 'heading')) {
       const limit = previous.type === 'heading' ? 200 : 10_000;
       const clip = clipNoteSpans(mergeSpans(blockSpans(previous), blockSpans(block)), limit);
       const next = blocks.filter((item) => item.id !== block.id).map((item) => (item.id === previous.id ? { ...item, text: clip.text, spans: clip.spans, style: undefined } : item));
+      if (!current && Platform.OS === 'android') holdTail(clip.text);
       armTitle();
       writeBlocks(next, { id: previous.id, at: blockPlain(previous).length });
-      return;
+      return true;
     }
     const listed = previous.type === 'bullet' || previous.type === 'number' || previous.type === 'todo';
     const last = listed ? previous.items[previous.items.length - 1] : null;
@@ -486,9 +490,10 @@ export default function NoteScreen() {
       ));
       armTitle();
       writeBlocks(next, { id: last.id, at: last.text.length });
-      return;
+      return true;
     }
     if (!current) removeBlock(block.id);
+    return !current;
   };
   const slots = () => {
     const known = new Set(live().map((block) => block.id));
@@ -654,8 +659,12 @@ export default function NoteScreen() {
             setFocusId(null);
           }}
           onFocus={() => {
-            if (!rejectTitle.current) return;
+            if (!rejectTitle.current) {
+              rejectTitle.current = true;
+              return;
+            }
             titleRef.current?.blur();
+            if (backRef.current?.()) return;
             if (pulled.current) return;
             pulled.current = true;
             setFocusTick((value) => value + 1);
@@ -722,6 +731,7 @@ export default function NoteScreen() {
                   onDragStart={(itemId, y) => startDrag(block, itemId, y)}
                   onDragMove={moveDrag}
                   onDragEnd={endDrag}
+                  backRef={backRef}
                 />
               </View>
             ))}
@@ -827,6 +837,7 @@ function NoteBlockView({
   onDragStart,
   onDragMove,
   onDragEnd,
+  backRef,
 }: INoteBlockViewProps) {
   const { t } = useLocale();
   const theme = useTheme();
@@ -845,6 +856,28 @@ function NoteBlockView({
     onArm();
     onFocus(id);
   };
+  const mergeBack = () => {
+    if (block.type === 'text' || block.type === 'heading') {
+      if (focusId !== block.id || selection.current.start !== 0 || selection.current.end !== 0) return false;
+      return onJoin();
+    }
+    const listed = block.type === 'bullet' || block.type === 'number' || block.type === 'todo';
+    if (!listed) return false;
+    const item = block.items.find((entry) => entry.id === focusId);
+    if (!item || item.text.length > 0) return false;
+    const index = block.items.findIndex((entry) => entry.id === item.id);
+    const previous = index > 0 ? block.items[index - 1] : null;
+    const rest = block.items.filter((entry) => entry.id !== item.id);
+    if (!rest.some((entry) => entry.text.trim())) {
+      onRemove();
+      return true;
+    }
+    if (!previous) return false;
+    onChange({ ...block, items: rest });
+    placeItem(previous.id, 'end');
+    return true;
+  };
+  if (focusId === block.id || block.items.some((entry) => entry.id === focusId)) backRef.current = mergeBack;
   const showCaret = () => {
     const measure = () => {
       rowRef.current?.measureInWindow((_x, y, _width, height) => onReveal(y + height));
@@ -917,6 +950,7 @@ function NoteBlockView({
     if (!pending || pending.id !== block.id) return;
     const at = pending.at;
     caretRef.current = null;
+    selection.current = { start: at, end: at };
     requestAnimationFrame(() => {
       placeCaret(inputRef.current, at);
     });
@@ -935,8 +969,9 @@ function NoteBlockView({
       <View ref={rowRef} style={styles.textBlock}>
         <SpanLine
           spans={blockSpans(block)}
+          active={focusId === block.id}
           heading={heading}
-          placeholder={heading ? t('blockHeading') : t('noteLine')}
+          placeholder={heading ? t('blockHeading') : ''}
           maxLength={limit}
           inputRef={inputRef}
           onUpdate={(text, spans) => onChange({ ...block, text: text.slice(0, limit), spans: spans.length ? spans : undefined, style: undefined })}
@@ -1113,9 +1148,14 @@ function NoteBlockView({
                 if (event.nativeEvent.key !== 'Backspace' || item.text.length > 0) return;
                 dropping.current = true;
                 (event as { preventDefault?: () => void }).preventDefault?.();
+                const index = block.items.findIndex((entry) => entry.id === item.id);
+                const previous = index > 0 ? block.items[index - 1] : null;
                 const rest = block.items.filter((entry) => entry.id !== item.id);
                 if (!rest.some((entry) => entry.text.trim())) onRemove();
-                else dropItem(item.id);
+                else if (previous) {
+                  onChange({ ...block, items: rest });
+                  placeItem(previous.id, 'end');
+                } else dropItem(item.id);
               }}
               onChangeText={(text) => {
                 if (dropping.current) {

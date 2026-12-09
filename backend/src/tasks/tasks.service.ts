@@ -92,7 +92,7 @@ export class TasksService {
       return this.toView(current, true);
     }
 
-    const task = await this.taskModel.findOneAndUpdate({ _id: id, userId }, { $set }, { new: true }).exec();
+    const task = await this.taskModel.findOneAndUpdate({ _id: id, userId }, { $set }, { returnDocument: 'after' }).exec();
     if (!task) throw new NotFoundException('Задача не найдена');
     return this.toView(task, true);
   }

@@ -54,7 +54,7 @@ export class NotesService {
       $set.listIds = listIds;
       $set.listId = listIds[0] ?? null;
     } else if (dto.listId !== undefined) $set.listId = dto.listId || null;
-    const note = await this.noteModel.findOneAndUpdate({ _id: id, userId }, { $set }, { new: true }).exec();
+    const note = await this.noteModel.findOneAndUpdate({ _id: id, userId }, { $set }, { returnDocument: 'after' }).exec();
     if (!note) throw new NotFoundException('Заметка не найдена');
     return this.toView(note);
   }
@@ -83,7 +83,7 @@ export class NotesService {
     if (dto.name !== undefined) $set.name = dto.name.trim();
     if (dto.color !== undefined) $set.color = dto.color;
     if (dto.position !== undefined) $set.position = dto.position;
-    const list = await this.listModel.findOneAndUpdate({ _id: id, userId }, { $set }, { new: true }).exec();
+    const list = await this.listModel.findOneAndUpdate({ _id: id, userId }, { $set }, { returnDocument: 'after' }).exec();
     if (!list) throw new NotFoundException('Список не найден');
     return { id: list.id, name: list.name, color: list.color, position: list.position ?? 0 };
   }

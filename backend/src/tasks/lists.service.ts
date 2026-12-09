@@ -31,7 +31,7 @@ export class ListsService {
     const $set: Record<string, string> = {};
     if (dto.name !== undefined) $set.name = dto.name.trim();
     if (dto.color !== undefined) $set.color = dto.color;
-    const list = await this.listModel.findOneAndUpdate({ _id: id, userId }, { $set }, { new: true }).exec();
+    const list = await this.listModel.findOneAndUpdate({ _id: id, userId }, { $set }, { returnDocument: 'after' }).exec();
     if (!list) throw new NotFoundException('Список не найден');
     return this.toView(list);
   }
