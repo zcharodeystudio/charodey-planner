@@ -1,8 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Href, router, useNavigation, usePathname } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { PageSkeleton } from '@/components/ui/skeleton';
+import { Pressable, StyleSheet, Text } from 'react-native';
 import { colors } from '@/theme/theme';
 
 let lock = false;
@@ -92,31 +91,13 @@ export function BackButton({ label, fallback, onPress }: IBackButtonProps) {
 
 export function LeaveOverlay() {
   const pathname = usePathname();
-  const [on, setOn] = useState(pending);
-
-  useEffect(() => {
-    const listener = (value: boolean) => setOn(value);
-    listeners.add(listener);
-    setOn(pending);
-    return () => {
-      listeners.delete(listener);
-    };
-  }, []);
-
   useEffect(() => {
     endLeave();
   }, [pathname]);
-
-  if (!on) return null;
-  return (
-    <View style={[StyleSheet.absoluteFill, styles.overlay]}>
-      <PageSkeleton />
-    </View>
-  );
+  return null;
 }
 
 const styles = StyleSheet.create({
   back: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', minHeight: 40, opacity: 1 },
   text: { fontSize: 16, fontWeight: '700', color: colors.text },
-  overlay: { zIndex: 30, backgroundColor: colors.background },
 });

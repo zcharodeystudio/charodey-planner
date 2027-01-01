@@ -20,6 +20,7 @@ const MARK_LABEL = {
 interface ISpanLineProps {
   spans: NoteSpan[];
   active: boolean;
+  idle: boolean;
   heading?: boolean;
   placeholder: string;
   maxLength: number;
@@ -307,7 +308,7 @@ function MarkKey({ mark, on, onPress, onHold }: IMarkKeyProps) {
   );
 }
 
-export function SpanLine({ spans, active, heading, placeholder, maxLength, inputRef, onUpdate, onSplit, onSubmit, onFocus, onKeyPress, onSelect }: ISpanLineProps) {
+export function SpanLine({ spans, active, idle, heading, placeholder, maxLength, inputRef, onUpdate, onSplit, onSubmit, onFocus, onKeyPress, onSelect }: ISpanLineProps) {
   const plain = plainSpans(spans);
   const [focused, setFocused] = useState(false);
   const [sel, setSel] = useState({ start: 0, end: 0 });
@@ -324,12 +325,18 @@ export function SpanLine({ spans, active, heading, placeholder, maxLength, input
   const focusRef = useRef(onFocus);
   const updateRef = useRef(onUpdate);
   const splitRef = useRef(onSplit);
+  const submitRef = useRef<() => void>(() => undefined);
+  const enterSplit = useRef(false);
+  const tailPress = useRef(false);
+  const touched = useRef(false);
+  const activeRef = useRef(active);
   const selectRef = useRef(onSelect);
   const menuRef = useRef<View>(null);
   const hostRef = useRef<View>(null);
   const web = Platform.OS === 'web';
   maxRef.current = maxLength;
   headingRef.current = Boolean(heading);
+  activeRef.current = active;
   focusRef.current = onFocus;
   updateRef.current = onUpdate;
   splitRef.current = onSplit;
@@ -366,11 +373,12 @@ export function SpanLine({ spans, active, heading, placeholder, maxLength, input
   }, [web]);
 
   useEffect(() => {
-    if (active) return;
+    if (active || touched.current) return;
     setFocused(false);
+    if (!idle) return;
     const node = inputRef.current;
     if (node && typeof node.isFocused === 'function' && node.isFocused()) node.blur();
-  }, [active, inputRef]);
+  }, [active, idle, inputRef]);
 
   const remember = (start: number, end: number) => {
     selRef.current = { start, end };
@@ -431,9 +439,14 @@ export function SpanLine({ spans, active, heading, placeholder, maxLength, input
   }, [focused, web]);
 
   const changeText = (value: string) => {
+    if (enterSplit.current) {
+      enterSplit.current = false;
+      textChanged.current = false;
+      return;
+    }
     textChanged.current = true;
     const prev = plainRef.current;
-    const at = selRef.current;
+    const at = caretNow();
     const next = value.slice(0, maxRef.current);
     if (next === prev) {
       textChanged.current = false;
@@ -445,7 +458,8 @@ export function SpanLine({ spans, active, heading, placeholder, maxLength, input
       textChanged.current = false;
       return;
     }
-    if (heldTail && Date.now() < heldTail.until && prev === heldTail.text && cleaned.length + 1 === prev.length && prev.startsWith(cleaned)) {
+    if (heldTail && Date.now() < heldTail.until && prev === heldTail.text && cleaned.length + 1 === prev.length && prev.startsWith(cleaned) && !tailPress.current) {
+      heldTail = null;
       textChanged.current = false;
       const len = prev.length;
       const place = () => {
@@ -455,6 +469,8 @@ export function SpanLine({ spans, active, heading, placeholder, maxLength, input
       requestAnimationFrame(place);
       return;
     }
+    tailPress.current = false;
+    if (heldTail) heldTail = null;
     const edited = editSpans(spansRef.current, prev, cleaned, at, typing.current);
     if (broke) {
       const cut = cleaned.indexOf('\n');
@@ -467,12 +483,19 @@ export function SpanLine({ spans, active, heading, placeholder, maxLength, input
     }
     publish(edited);
   };
+  const caretNow = () => {
+    const node = inputRef.current as (TextInput & { selectionStart?: number; selectionEnd?: number }) | null;
+    if (node && typeof node.selectionStart === 'number' && typeof node.selectionEnd === 'number') {
+      return { start: node.selectionStart, end: node.selectionEnd };
+    }
+    return selRef.current;
+  };
   const submitLine = () => {
     if (headingRef.current) {
       onSubmit();
       return;
     }
-    const at = selRef.current;
+    const at = caretNow();
     const prev = plainRef.current;
     const head = sliceSpans(spansRef.current, 0, at.start);
     const tail = withoutBreaks(sliceSpans(spansRef.current, at.end, prev.length));
@@ -480,6 +503,7 @@ export function SpanLine({ spans, active, heading, placeholder, maxLength, input
     plainRef.current = plainSpans(head);
     splitRef.current(head, tail);
   };
+  submitRef.current = submitLine;
   const onSelection = (start: number, end: number) => {
     const prev = selRef.current;
     const moved = prev.start !== start || prev.end !== end;
@@ -499,10 +523,24 @@ export function SpanLine({ spans, active, heading, placeholder, maxLength, input
     if (holding.current) return;
     const node = inputRef.current;
     if (node && typeof node.isFocused === 'function' && node.isFocused()) return;
+    if (activeRef.current && node) {
+      requestAnimationFrame(() => {
+        if (!activeRef.current) return;
+        const field = inputRef.current;
+        if (field && typeof field.isFocused === 'function' && field.isFocused()) return;
+        field?.focus();
+      });
+      return;
+    }
+    touched.current = false;
     setFocused(false);
     if (selRef.current.end > selRef.current.start) remember(selRef.current.start, selRef.current.start);
   };
+  const holdLine = () => {
+    touched.current = true;
+  };
   const enterLine = () => {
+    touched.current = true;
     if (blurTimer.current) clearTimeout(blurTimer.current);
     setFocused(true);
     focusRef.current();
@@ -577,10 +615,22 @@ export function SpanLine({ spans, active, heading, placeholder, maxLength, input
           ref={inputRef}
           value={plain}
           {...(web ? { numberOfLines: 1 } : {})}
-          {...(Platform.OS === 'android' ? { keyboardType: 'visible-password' as const } : {})}
           onChangeText={changeText}
           onSelectionChange={(event) => onSelection(event.nativeEvent.selection.start, event.nativeEvent.selection.end)}
-          onKeyPress={onKeyPress}
+          onKeyPress={(event) => {
+            if (event.nativeEvent.key === 'Backspace') tailPress.current = true;
+            if (web && event.nativeEvent.key === 'Enter') {
+              event.preventDefault?.();
+              enterSplit.current = true;
+              submitRef.current();
+              requestAnimationFrame(() => {
+                enterSplit.current = false;
+              });
+              return;
+            }
+            onKeyPress(event);
+          }}
+          onPressIn={holdLine}
           onFocus={enterLine}
           onBlur={leaveSoon}
           onSubmitEditing={submitLine}
@@ -588,6 +638,8 @@ export function SpanLine({ spans, active, heading, placeholder, maxLength, input
           placeholder={placeholder}
           placeholderTextColor={colors.inkMuted}
           maxLength={maxLength}
+          autoCapitalize="none"
+          autoCorrect={false}
           multiline={!heading}
           scrollEnabled={false}
           blurOnSubmit={false}

@@ -177,7 +177,7 @@ function parseBlocks(raw?: string) {
       const source = block as Record<string, unknown>;
       const id = typeof source.id === 'string' ? source.id.slice(0, 40) : '';
       const type = typeof source.type === 'string' ? source.type : '';
-      if (!id || !['heading', 'text', 'bullet', 'number', 'todo', 'table', 'divider'].includes(type)) return [];
+      if (!id || !['heading', 'text', 'bullet', 'number', 'todo', 'table', 'divider', 'spacer'].includes(type)) return [];
       const items = Array.isArray(source.items)
         ? source.items.slice(0, 40).flatMap((item) => {
             if (!item || typeof item !== 'object') return [];

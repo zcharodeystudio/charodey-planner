@@ -9,6 +9,7 @@ alwaysApply: true
 - **Docs / markdown**: do not add README, AGENTS, or other `.md` files unless requested.
 - **Scope**: smallest change that completes the behavior (`ship-ready.mdc`). No drive-by refactors or feature creep. Prefer **1–2 line** fixes when they suffice (see `agent.mdc`).
 - **Investigate**: run commands and read code; do not guess or ask the user to run things you can run.
+- **Verify**: do not visually check the app unless the user asks (`no-self-verify.mdc`).
 
 # UI state
 

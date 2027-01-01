@@ -31,7 +31,6 @@ export function NotesBoard() {
   const [lists, setLists] = useState<TaskListItem[]>(() => storedLists ?? []);
   const [loading, setLoading] = useState(storedNotes === null);
   const [listId, setListId] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
   const [form, setForm] = useState<'create' | 'edit' | null>(null);
   const [name, setName] = useState('');
   const [color, setColor] = useState(NOTE_COLORS[0]);
@@ -111,17 +110,9 @@ export function NotesBoard() {
   const visible = filterId ? notes.filter((note) => memberOf(note).includes(filterId)) : notes;
   const selected = lists.find((list) => list.id === listId) ?? null;
 
-  const createNote = async () => {
-    if (creating) return;
-    setCreating(true);
-    try {
-      const created = await api.createNote({ color: NOTE_COLORS[0], ...(filterId ? { listId: filterId, listIds: [filterId] } : {}) });
-      router.push(`/(app)/(tabs)/notes/${created.id}` as Href);
-    } catch (error) {
-      showToast(getErrorMessage(error));
-    } finally {
-      setCreating(false);
-    }
+  const createNote = () => {
+    const query = filterId ? `?listId=${filterId}` : '';
+    router.push(`/(app)/(tabs)/notes/new${query}` as Href);
   };
 
   const saveList = async () => {

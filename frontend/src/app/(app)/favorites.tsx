@@ -1,11 +1,12 @@
 import { Href, router, useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { api, type Task } from '@/api/client';
 import { peekTasksCache, readTasksCache, sameTasks, writeTasksCache } from '@/lib/planner-cache';
 import { useAuth } from '@/store/auth-context';
 import { SwipeToDelete } from '@/components/swipe-to-delete';
 import { TaskCard } from '@/components/task-card';
+import { TaskCardSkeleton } from '@/components/ui/skeleton';
 import { BackButton, goBack } from '@/components/back-button';
 import { useAndroidBack } from '@/lib/android-back';
 import { Screen } from '@/components/ui/screen';
@@ -162,7 +163,11 @@ export default function FavoritesScreen() {
       </View>
       <Text style={styles.heading}>{t('favorites')}</Text>
       {loading && tasks.length === 0 ? (
-        <ActivityIndicator color={theme.primary} style={styles.loader} />
+        <View style={styles.loader}>
+          <TaskCardSkeleton />
+          <TaskCardSkeleton />
+          <TaskCardSkeleton />
+        </View>
       ) : (
         <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
           {tasks.length === 0 ? (
@@ -199,7 +204,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingBottom: spacing.md,
   },
-  loader: { marginTop: spacing.xl },
+  loader: { marginTop: spacing.sm, paddingHorizontal: spacing.lg, gap: spacing.sm },
   list: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xl, gap: spacing.sm },
   empty: { paddingVertical: spacing.xl, gap: spacing.sm },
   emptyTitle: { fontSize: 18, fontWeight: '800', color: colors.text },

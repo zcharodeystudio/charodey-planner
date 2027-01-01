@@ -5,14 +5,14 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { api, type TaskFile, type TaskListItem, type TaskStep } from '@/api/client';
+import { api, type Task, type TaskFile, type TaskListItem, type TaskStep } from '@/api/client';
 import { endLeave, holdLeave, leaveTo } from '@/components/back-button';
 import { TaskSteps } from '@/components/task-steps';
 import { ErrorBanner } from '@/components/ui/error-banner';
 import { WhenSheet } from '@/components/when-sheet';
 import { PageSkeleton } from '@/components/ui/skeleton';
 import { Screen } from '@/components/ui/screen';
-import { adoptSavedTask } from '@/lib/planner-cache';
+import { adoptSavedTask, peekLatestTasks } from '@/lib/planner-cache';
 import { weekdayLabels, formatLongDate, remindAtFromParts, todayISO } from '@/lib/dates';
 import { useAndroidBack } from '@/lib/android-back';
 import { getErrorMessage } from '@/lib/errors';
@@ -23,6 +23,7 @@ import { showToast } from '@/lib/toast';
 import { useLocale } from '@/store/locale-context';
 import { usePlanner } from '@/store/planner-context';
 import { useSelectedDate } from '@/store/date-context';
+import { useAuth } from '@/store/auth-context';
 import { useTheme } from '@/store/theme-context';
 import { colors, radii, spacing } from '@/theme/theme';
 
@@ -56,6 +57,7 @@ function repeatCaption(mode: RepeatMode, every: number, unit: RepeatUnit) {
 export default function TaskScreen() {
   const { t } = useLocale();
   const theme = useTheme();
+  const { user } = useAuth();
   const planner = usePlanner();
   const navigation = useNavigation();
   const { setDate: setSelectedDate } = useSelectedDate();
@@ -135,47 +137,59 @@ export default function TaskScreen() {
     showToast(next ? t('addedToList', { name: next.name }) : t('removedFromList'));
   };
 
+  const applyTask = (task: Task) => {
+    setTitle(task.title);
+    setNote(task.note);
+    if (task.note.trim()) setNoteOpen(true);
+    setDate(task.date);
+    setImportant(task.important);
+    setFavorite(Boolean(task.favorite));
+    setEvent(task.isEvent);
+    setRepeat(task.repeat);
+    setRepeatDays(task.repeatDays ?? []);
+    setRepeatEvery(task.repeatEvery || 1);
+    setRepeatUnit(task.repeatUnit ?? 'week');
+    setTrackProgress(Boolean(task.trackProgress));
+    setProgressTotal(task.progressTotal || 0);
+    setSteps(task.steps ?? []);
+    setFiles(task.files ?? []);
+    setListId(task.listId);
+    setDueDate(task.dueDate);
+    setBoardId(task.boardId);
+    setStatusId(task.statusId);
+    if (task.time) {
+      const [h, m] = task.time.split(':').map(Number);
+      setTimeOn(true);
+      setHour(h);
+      setMinute(m);
+    }
+    if (task.remindAt) {
+      const when = new Date(task.remindAt);
+      const month = String(when.getMonth() + 1).padStart(2, '0');
+      const day = String(when.getDate()).padStart(2, '0');
+      setReminderOn(true);
+      setRemindDate(`${when.getFullYear()}-${month}-${day}`);
+      setRemindHour(when.getHours());
+      setRemindMinute(when.getMinutes());
+    }
+  };
+
   useEffect(() => {
     if (isNew) return;
     let active = true;
-    api
-      .getTask(id)
+    let shown = false;
+    const cached = user?.id ? peekLatestTasks(user.id)?.tasks.find((item) => item.id === id) : undefined;
+    if (cached) {
+      applyTask(cached);
+      shown = true;
+      setLoading(false);
+    }
+    void api.getTask(id)
       .then((task) => {
         if (!active) return;
-        setTitle(task.title);
-        setNote(task.note);
-        if (task.note.trim()) setNoteOpen(true);
-        setDate(task.date);
-        setImportant(task.important);
-        setFavorite(Boolean(task.favorite));
-        setEvent(task.isEvent);
-        setRepeat(task.repeat);
-        setRepeatDays(task.repeatDays ?? []);
-        setRepeatEvery(task.repeatEvery || 1);
-        setRepeatUnit(task.repeatUnit ?? 'week');
-        setTrackProgress(Boolean(task.trackProgress));
-        setProgressTotal(task.progressTotal || 0);
-        setSteps(task.steps ?? []);
-        setFiles(task.files ?? []);
-        setListId(task.listId);
-        setDueDate(task.dueDate);
-        setBoardId(task.boardId);
-        setStatusId(task.statusId);
-        if (task.time) {
-          const [h, m] = task.time.split(':').map(Number);
-          setTimeOn(true);
-          setHour(h);
-          setMinute(m);
-        }
-        if (task.remindAt) {
-          const when = new Date(task.remindAt);
-          const month = String(when.getMonth() + 1).padStart(2, '0');
-          const day = String(when.getDate()).padStart(2, '0');
-          setReminderOn(true);
-          setRemindDate(`${when.getFullYear()}-${month}-${day}`);
-          setRemindHour(when.getHours());
-          setRemindMinute(when.getMinutes());
-        }
+        if (shown && baseline.current && snapshotRef.current() !== baseline.current) return;
+        applyTask(task);
+        setGeneralError(undefined);
       })
       .catch((error) => {
         if (active) setGeneralError(getErrorMessage(error));
@@ -186,10 +200,12 @@ export default function TaskScreen() {
     return () => {
       active = false;
     };
-  }, [id, isNew]);
+  }, [id, isNew, user?.id]);
 
   const snapshot = () =>
     JSON.stringify({ title, note, date, timeOn, hour, minute, dueDate, reminderOn, remindDate, remindHour, remindMinute, repeat, repeatDays, repeatEvery, repeatUnit, trackProgress, important, favorite, isEvent, steps, files, listId, boardId, statusId, stepText });
+  const snapshotRef = useRef(snapshot);
+  snapshotRef.current = snapshot;
 
   useEffect(() => {
     if (loading) return;

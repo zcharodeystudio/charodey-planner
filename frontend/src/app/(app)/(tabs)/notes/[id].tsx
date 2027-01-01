@@ -6,7 +6,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { runOnJS } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, type NoteBlock, type NoteItem, type NoteSpan, type TaskListItem } from '@/api/client';
-import { peekNoteListsCache, readNotesCache, writeNoteListsCache, writeNotesCache } from '@/lib/planner-cache';
+import { peekNoteListsCache, peekNotesCache, readNotesCache, writeNoteListsCache, writeNotesCache } from '@/lib/planner-cache';
 import { useAuth } from '@/store/auth-context';
 import { goBack, holdLeave } from '@/components/back-button';
 import { ConfirmModal } from '@/components/confirm-modal';
@@ -47,6 +47,7 @@ interface INoteBlockViewProps {
   onChange: (block: NoteBlock) => void;
   onRemove: () => void;
   onJoin: () => boolean;
+  onAbove: () => void;
   onSplit: (head: NoteSpan[], tail: NoteSpan[]) => void;
   onEnter: () => void;
   onFocus: (id: string | null) => void;
@@ -68,6 +69,7 @@ const ADDITIONS: { type: NoteBlock['type']; label: CopyKey; icon: keyof typeof I
   { type: 'todo', label: 'blockTodo', icon: 'checkbox-outline' },
   { type: 'table', label: 'blockTable', icon: 'grid-outline' },
   { type: 'divider', label: 'blockDivider', icon: 'remove-outline' },
+  { type: 'spacer', label: 'blockSpacer', icon: 'resize-outline' },
 ];
 
 const blockId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -96,6 +98,7 @@ function preview(blocks: NoteBlock[]) {
 }
 
 function blockHasData(block: NoteBlock) {
+  if (block.type === 'spacer' || block.type === 'divider') return true;
   if (block.type === 'table') return block.columns.some((column) => column.trim()) || block.rows.some((row) => row.some((cell) => cell.trim()));
   if (block.items.length) return block.items.some((item) => item.text.trim());
   return Boolean(blockPlain(block).trim());
@@ -158,7 +161,7 @@ function NoteMarker({ label, onStart, onMove, onEnd, children }: INoteMarkerProp
 }
 
 function hasContent(draft: Draft) {
-  return Boolean(draft.title.trim() || preview(draft.blocks).trim());
+  return Boolean(draft.title.trim() || preview(draft.blocks).trim() || draft.blocks.some((block) => block.type === 'spacer' || block.type === 'divider'));
 }
 
 export default function NoteScreen() {
@@ -166,16 +169,19 @@ export default function NoteScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, listId } = useLocalSearchParams<{ id: string; listId?: string }>();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [confirm, setConfirm] = useState(false);
   const [menu, setMenu] = useState(false);
   const [focusId, setFocusId] = useState<string | null>(null);
+  const [titleOn, setTitleOn] = useState(false);
   const draftRef = useRef<Draft | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const leaving = useRef(false);
   const edited = useRef(false);
   const loadedId = useRef<string | null>(null);
+  const createdId = useRef<string | null>(null);
+  const creating = useRef<Promise<string> | null>(null);
   const [noteLists, setNoteLists] = useState<TaskListItem[]>(() => (user?.id ? peekNoteListsCache(user.id) ?? [] : []));
   const [listsOpen, setListsOpen] = useState(false);
   const [backing, setBacking] = useState(false);
@@ -211,6 +217,11 @@ export default function NoteScreen() {
   const armTitle = () => {
     rejectTitle.current = true;
   };
+  const startTitle = () => {
+    rejectTitle.current = false;
+    setTitleOn(true);
+    setFocusId(null);
+  };
 
   const applyNote = (note: NoteItem, force: boolean) => {
     if (!force) return;
@@ -229,16 +240,34 @@ export default function NoteScreen() {
 
   useEffect(() => {
     if (!id) return;
+    if (id === 'new') {
+      if (loadedId.current !== id || !draftRef.current) {
+        loadedId.current = id;
+        createdId.current = null;
+        creating.current = null;
+        edited.current = false;
+        seed.current = emptyBlock('text');
+        const list = typeof listId === 'string' && listId ? listId : null;
+        const fresh = { title: '', color: NOTE_COLORS[0], pinned: false, blocks: [seed.current], listId: list, listIds: list ? [list] : [] as string[] };
+        draftRef.current = fresh;
+        setDraft(fresh);
+      }
+      return;
+    }
     if (loadedId.current !== id) {
       loadedId.current = id;
       edited.current = false;
-      draftRef.current = null;
       seed.current = emptyBlock('text');
-      setDraft(null);
+      const cached = user?.id ? peekNotesCache(user.id)?.find((item) => item.id === id) : undefined;
+      if (cached) applyNote(cached, true);
+      else {
+        draftRef.current = null;
+        setDraft(null);
+      }
     }
     let active = true;
     void (async () => {
-      if (user?.id) {
+      if (user?.id && !draftRef.current) {
         const cached = await readNotesCache(user.id);
         const found = cached?.find((item) => item.id === id);
         if (active && found) applyNote(found, true);
@@ -275,13 +304,33 @@ export default function NoteScreen() {
 
   const saveNow = async (next: Draft) => {
     if (!id) return;
-    await api.updateNote(id, { ...next, body: preview(next.blocks), blocks: next.blocks });
+    let target = createdId.current ?? (id === 'new' ? null : id);
+    let saved = next;
+    if (!target) {
+      if (!creating.current) {
+        creating.current = api.createNote({ ...next, body: preview(next.blocks), blocks: next.blocks }).then((created) => {
+          createdId.current = created.id;
+          return created.id;
+        }).catch((error) => {
+          creating.current = null;
+          throw error;
+        });
+      }
+      target = await creating.current;
+      saved = draftRef.current ?? next;
+      if (saved !== next) await api.updateNote(target, { ...saved, body: preview(saved.blocks), blocks: saved.blocks });
+    } else {
+      await api.updateNote(target, { ...next, body: preview(next.blocks), blocks: next.blocks });
+    }
     if (user?.id) {
       const cached = await readNotesCache(user.id);
       if (cached) {
+        const savedId = createdId.current ?? id;
+        const known = cached.some((item) => item.id === savedId);
+        const row = { id: savedId, title: saved.title, body: preview(saved.blocks), color: saved.color, pinned: saved.pinned, blocks: saved.blocks, listId: saved.listId, listIds: saved.listIds };
         await writeNotesCache(
           user.id,
-          cached.map((item) => (item.id === id ? { ...item, title: next.title, body: preview(next.blocks), color: next.color, pinned: next.pinned, blocks: next.blocks, listId: next.listId, listIds: next.listIds } : item)),
+          known ? cached.map((item) => (item.id === savedId ? { ...item, ...row } : item)) : [{ ...row, updatedAt: new Date().toISOString() }, ...cached],
         );
       }
     }
@@ -307,10 +356,7 @@ export default function NoteScreen() {
     const current = draftRef.current;
     if (!current) return;
     let nextFocus = focus;
-    if (!blocks.length) {
-      seed.current = emptyBlock('text');
-      nextFocus = { id: seed.current.id, at: 0 };
-    }
+    if (!blocks.length) seed.current = emptyBlock('text');
     if (nextFocus) {
       caretRef.current = nextFocus;
       setFocusId(nextFocus.id);
@@ -360,6 +406,10 @@ export default function NoteScreen() {
       hide.remove();
     };
   }, []);
+  useEffect(() => {
+    if (!titleOn) return;
+    titleRef.current?.focus();
+  }, [titleOn]);
 
   const leave = async () => {
     if (leaving.current || !id) return;
@@ -368,9 +418,10 @@ export default function NoteScreen() {
     holdLeave();
     if (timer.current) clearTimeout(timer.current);
     const next = draftRef.current;
+    const target = createdId.current ?? (id === 'new' ? null : id);
     try {
-      if (next && !hasContent(next)) await api.deleteNote(id);
-      else if (next) await saveNow(next);
+      if (next && target && !hasContent(next)) await api.deleteNote(target);
+      else if (next && (target || hasContent(next))) await saveNow(next);
     } catch (error) {
       showToast(getErrorMessage(error));
     }
@@ -396,10 +447,15 @@ export default function NoteScreen() {
 
   const remove = async () => {
     if (!id) return;
+    const target = createdId.current ?? (id === 'new' ? null : id);
     leaving.current = true;
     if (timer.current) clearTimeout(timer.current);
+    if (!target) {
+      goBack('/(app)/(tabs)/notes');
+      return;
+    }
     try {
-      await api.deleteNote(id);
+      await api.deleteNote(target);
       showToast(t('noteDeleted'));
       goBack('/(app)/(tabs)/notes');
     } catch (error) {
@@ -426,13 +482,40 @@ export default function NoteScreen() {
     const exists = blocks.some((block) => block.id === next.id);
     writeBlocks(exists ? blocks.map((block) => (block.id === next.id ? next : block)) : [...blocks, next]);
   };
+  const upFrom = (blockId: string, blocks = live()) => {
+    const index = blocks.findIndex((block) => block.id === blockId);
+    let previous = index > 0 ? blocks[index - 1] : null;
+    while (previous && previous.type !== 'text' && previous.type !== 'heading' && previous.type !== 'bullet' && previous.type !== 'number' && previous.type !== 'todo' && previous.type !== 'table') {
+      const at = blocks.findIndex((block) => block.id === previous.id);
+      previous = at > 0 ? blocks[at - 1] : null;
+    }
+    if (!previous) {
+      const current = live();
+      const stay = current.find((block) => block.id === blockId) ?? current[0];
+      if (!stay) return;
+      const listed = stay.type === 'bullet' || stay.type === 'number' || stay.type === 'todo';
+      const first = listed ? stay.items[0] : null;
+      const id = first ? first.id : stay.id;
+      armTitle();
+      caretRef.current = { id, at: 0 };
+      setFocusId(id);
+      setFocusTick((value) => value + 1);
+      return;
+    }
+    const listed = previous.type === 'bullet' || previous.type === 'number' || previous.type === 'todo';
+    const last = listed ? previous.items[previous.items.length - 1] : null;
+    const id = last ? last.id : previous.id;
+    const at = last ? last.text.length : previous.type === 'text' || previous.type === 'heading' ? blockPlain(previous).length : 0;
+    armTitle();
+    caretRef.current = { id, at };
+    setFocusId(id);
+    setFocusTick((value) => value + 1);
+  };
   const removeBlock = (idToRemove: string) => {
     const blocks = live();
-    const index = blocks.findIndex((block) => block.id === idToRemove);
-    const previous = index > 0 ? blocks[index - 1] : null;
-    const at = previous && (previous.type === 'text' || previous.type === 'heading') ? blockPlain(previous).length : 0;
     armTitle();
-    writeBlocks(blocks.filter((block) => block.id !== idToRemove), previous ? { id: previous.id, at } : undefined);
+    writeBlocks(blocks.filter((block) => block.id !== idToRemove));
+    upFrom(idToRemove, blocks);
   };
   const splitText = (block: NoteBlock, head: NoteSpan[], tail: NoteSpan[]) => {
     const blocks = live();
@@ -467,10 +550,7 @@ export default function NoteScreen() {
     const index = blocks.findIndex((item) => item.id === block.id);
     const previous = index > 0 ? blocks[index - 1] : null;
     const current = blockPlain(block);
-    if (!previous) {
-      if (!current) removeBlock(block.id);
-      return !current;
-    }
+    if (!previous) return false;
     if ((previous.type === 'text' || previous.type === 'heading') && (block.type === 'text' || block.type === 'heading')) {
       const limit = previous.type === 'heading' ? 200 : 10_000;
       const clip = clipNoteSpans(mergeSpans(blockSpans(previous), blockSpans(block)), limit);
@@ -651,34 +731,38 @@ export default function NoteScreen() {
             </Pressable>
           </View>
         </View>
-        <TextInput
-          ref={titleRef}
-          value={draft.title}
-          onPressIn={() => {
-            rejectTitle.current = false;
-            setFocusId(null);
-          }}
-          onFocus={() => {
-            if (!rejectTitle.current) {
-              rejectTitle.current = true;
-              return;
-            }
-            titleRef.current?.blur();
-            if (backRef.current?.()) return;
-            if (pulled.current) return;
-            pulled.current = true;
-            setFocusTick((value) => value + 1);
-            setTimeout(() => {
-              pulled.current = false;
-            }, 300);
-          }}
-          onChangeText={(title) => schedule({ ...draft, title: title.slice(0, 200) })}
-          placeholder={t('noteTitle')}
-          placeholderTextColor={colors.inkMuted}
-          maxLength={200}
-          underlineColorAndroid="transparent"
-          style={[styles.title, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null]}
-        />
+        <Pressable onPressIn={startTitle}>
+          <TextInput
+            ref={titleRef}
+            value={draft.title}
+            editable={titleOn}
+            pointerEvents={titleOn ? 'auto' : 'none'}
+            caretHidden={!titleOn}
+            onPressIn={startTitle}
+            onFocus={() => {
+              if (!rejectTitle.current) {
+                rejectTitle.current = true;
+                setTitleOn(true);
+                return;
+              }
+              titleRef.current?.blur();
+              if (pulled.current) return;
+              pulled.current = true;
+              setFocusTick((value) => value + 1);
+              setTimeout(() => {
+                pulled.current = false;
+              }, 300);
+            }}
+            onBlur={() => setTitleOn(false)}
+            onChangeText={(title) => schedule({ ...draft, title: title.slice(0, 200) })}
+            placeholder={t('noteTitle')}
+            placeholderTextColor={colors.inkMuted}
+            maxLength={200}
+            autoCapitalize="none"
+            underlineColorAndroid="transparent"
+            style={[styles.title, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null]}
+          />
+        </Pressable>
         <View style={styles.colors}>
           {NOTE_COLORS.map((color) => (
             <Pressable key={color} accessibilityLabel={t('noteColor')} onPress={() => schedule({ ...draft, color })} style={[styles.color, { backgroundColor: color }, draft.color === color && styles.colorOn]} />
@@ -702,6 +786,7 @@ export default function NoteScreen() {
             {blocks.map((block, index) => (
               <View
                 key={block.id}
+                collapsable={false}
                 onLayout={(event) => {
                   const { y, height } = event.nativeEvent.layout;
                   blockBox.current[block.id] = { y, height };
@@ -719,6 +804,7 @@ export default function NoteScreen() {
                   onChange={changeBlock}
                   onRemove={() => removeBlock(block.id)}
                   onJoin={() => joinBlock(block)}
+                  onAbove={() => upFrom(block.id)}
                   onSplit={(head, tail) => splitText(block, head, tail)}
                   onEnter={() => enterHeading(block)}
                   onFocus={setFocusId}
@@ -759,7 +845,7 @@ export default function NoteScreen() {
                 style={styles.option}
                 onPress={() => {
                   const created = emptyBlock(item.type);
-                  const target = created.type === 'bullet' || created.type === 'number' || created.type === 'todo' ? created.items[0]?.id ?? null : created.type === 'divider' ? null : created.id;
+                  const target = created.type === 'bullet' || created.type === 'number' || created.type === 'todo' ? created.items[0]?.id ?? null : created.type === 'divider' || created.type === 'spacer' ? null : created.id;
                   armTitle();
                   writeBlocks([...draft.blocks, created], target ? { id: target, at: 0 } : undefined);
                   setMenu(false);
@@ -827,6 +913,7 @@ function NoteBlockView({
   onChange,
   onRemove,
   onJoin,
+  onAbove,
   onSplit,
   onEnter,
   onFocus,
@@ -841,7 +928,7 @@ function NoteBlockView({
 }: INoteBlockViewProps) {
   const { t } = useLocale();
   const theme = useTheme();
-  const dropping = useRef(false);
+  const dropId = useRef<string | null>(null);
   const dragged = useRef(false);
   const itemRefs = useRef<Record<string, TextInput | null>>({});
   const itemViews = useRef<Record<string, View | null>>({});
@@ -851,6 +938,9 @@ function NoteBlockView({
   const tableHere = useRef(false);
   const [tableCell, setTableCell] = useState<{ row: number; column: number } | null>(null);
   const caretPlace = useRef<{ id: string; place: 'end' | 'start' } | null>(null);
+  const focusNow = useRef(focusId);
+  const focusedAt = useRef(0);
+  focusNow.current = focusId;
   const placeItem = (id: string, place: 'end' | 'start') => {
     caretPlace.current = { id, place };
     onArm();
@@ -858,7 +948,8 @@ function NoteBlockView({
   };
   const mergeBack = () => {
     if (block.type === 'text' || block.type === 'heading') {
-      if (focusId !== block.id || selection.current.start !== 0 || selection.current.end !== 0) return false;
+      if (focusId !== block.id) return false;
+      if (blockPlain(block) && (selection.current.start !== 0 || selection.current.end !== 0)) return false;
       return onJoin();
     }
     const listed = block.type === 'bullet' || block.type === 'number' || block.type === 'todo';
@@ -872,7 +963,11 @@ function NoteBlockView({
       onRemove();
       return true;
     }
-    if (!previous) return false;
+    if (!previous) {
+      onChange({ ...block, items: rest });
+      onAbove();
+      return true;
+    }
     onChange({ ...block, items: rest });
     placeItem(previous.id, 'end');
     return true;
@@ -899,8 +994,10 @@ function NoteBlockView({
   };
   const onBackspace = (event: { nativeEvent: { key: string }; preventDefault?: () => void }) => {
     if (event.nativeEvent.key !== 'Backspace') return;
+    if (Date.now() - focusedAt.current < 240) return;
+    const plain = blockPlain(block);
     const { start, end } = selection.current;
-    if (start !== end || (blockPlain(block) && start > 0)) return;
+    if (plain && (start !== end || start > 0)) return;
     event.preventDefault?.();
     onJoin();
   };
@@ -947,7 +1044,15 @@ function NoteBlockView({
       return;
     }
     const pending = caretRef.current;
-    if (!pending || pending.id !== block.id) return;
+    if (!pending || pending.id !== block.id) {
+      requestAnimationFrame(() => {
+        const node = inputRef.current;
+        if (!node || focusNow.current !== block.id) return;
+        if (typeof node.isFocused === 'function' && node.isFocused()) return;
+        node.focus();
+      });
+      return;
+    }
     const at = pending.at;
     caretRef.current = null;
     selection.current = { start: at, end: at };
@@ -955,10 +1060,11 @@ function NoteBlockView({
       placeCaret(inputRef.current, at);
     });
   }, [block.id, block.type, caretRef, focusId, focusTick]);
-  if (block.type === 'divider') {
+  if (block.type === 'divider' || block.type === 'spacer') {
+    const spacer = block.type === 'spacer';
     return (
-        <Pressable accessibilityLabel={t('deleteDivider')} onPress={onRemove} style={styles.blockRow}>
-        <View style={styles.divider} />
+      <Pressable accessibilityLabel={spacer ? t('deleteSpacer') : t('deleteDivider')} onPress={onRemove} style={styles.blockRow}>
+        <View style={spacer ? styles.spacer : styles.divider} />
       </Pressable>
     );
   }
@@ -970,6 +1076,7 @@ function NoteBlockView({
         <SpanLine
           spans={blockSpans(block)}
           active={focusId === block.id}
+          idle={!focusId}
           heading={heading}
           placeholder={heading ? t('blockHeading') : ''}
           maxLength={limit}
@@ -978,6 +1085,8 @@ function NoteBlockView({
           onSplit={onSplit}
           onSubmit={onEnter}
           onFocus={() => {
+            focusedAt.current = Date.now();
+            onArm();
             onFocus(block.id);
             showCaret();
           }}
@@ -1029,6 +1138,7 @@ function NoteBlockView({
                         if (event.nativeEvent.key === 'Backspace' && !column && !blockHasData(block)) onRemove();
                       }}
                       maxLength={80}
+                      autoCapitalize="none"
                       placeholder={t('column')}
                       placeholderTextColor={colors.inkMuted}
                       style={[styles.cell, styles.headCell]}
@@ -1053,6 +1163,7 @@ function NoteBlockView({
                       <TextInput
                         value={row[columnIndex] ?? ''}
                         maxLength={200}
+                        autoCapitalize="none"
                         onFocus={() => focusTable(rowIndex, columnIndex)}
                         onBlur={blurTable}
                         onKeyPress={(event) => {
@@ -1146,7 +1257,11 @@ function NoteBlockView({
               value={item.text}
               onKeyPress={(event) => {
                 if (event.nativeEvent.key !== 'Backspace' || item.text.length > 0) return;
-                dropping.current = true;
+                if (Date.now() - focusedAt.current < 240) return;
+                dropId.current = item.id;
+                setTimeout(() => {
+                  if (dropId.current === item.id) dropId.current = null;
+                }, 0);
                 (event as { preventDefault?: () => void }).preventDefault?.();
                 const index = block.items.findIndex((entry) => entry.id === item.id);
                 const previous = index > 0 ? block.items[index - 1] : null;
@@ -1155,11 +1270,14 @@ function NoteBlockView({
                 else if (previous) {
                   onChange({ ...block, items: rest });
                   placeItem(previous.id, 'end');
-                } else dropItem(item.id);
+                } else {
+                  onChange({ ...block, items: rest });
+                  onAbove();
+                }
               }}
               onChangeText={(text) => {
-                if (dropping.current) {
-                  dropping.current = false;
+                if (dropId.current === item.id) {
+                  dropId.current = null;
                   return;
                 }
                 if (block.type === 'todo' && item.done && text.length < item.text.length) {
@@ -1177,6 +1295,7 @@ function NoteBlockView({
                 onChange({ ...block, items });
               }}
               onFocus={() => {
+                focusedAt.current = Date.now();
                 onFocus(item.id);
                 const measure = () => {
                   itemViews.current[item.id]?.measureInWindow((_x, y, _width, height) => onReveal(y + height));
@@ -1184,14 +1303,29 @@ function NoteBlockView({
                 focusMeasure.current = measure;
                 measure();
               }}
+              onBlur={() => {
+                setTimeout(() => {
+                  if (focusNow.current !== item.id) return;
+                  const node = itemRefs.current[item.id];
+                  if (node && typeof node.isFocused === 'function' && node.isFocused()) return;
+                  node?.focus();
+                }, 120);
+              }}
               placeholder={t('item')}
               placeholderTextColor={colors.inkMuted}
               maxLength={2000}
+              autoCapitalize="none"
+              autoCorrect={false}
               returnKeyType="next"
               blurOnSubmit={false}
               underlineColorAndroid="transparent"
               style={[styles.itemInput, item.done && styles.done, noOutline]}
             />
+            {focusId === item.id && (
+              <Pressable accessibilityLabel={t('deleteItem')} onPressIn={() => dropItem(item.id)} onPress={() => dropItem(item.id)} hitSlop={8} style={styles.itemDrop}>
+                <Ionicons name="close" size={18} color={colors.inkMuted} />
+              </Pressable>
+            )}
           </View>
         ))}
         {listFocused && !followed && (
@@ -1237,6 +1371,8 @@ const styles = StyleSheet.create({
   raised: { zIndex: 4, overflow: 'visible' },
   textBlock: { flex: 1, overflow: 'visible' },
   divider: { flex: 1, height: 1, backgroundColor: colors.border, marginVertical: 10 },
+  spacer: { flex: 1, height: 28 },
+  itemDrop: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
   itemRow: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 22 },
   markerHit: { minWidth: 22, minHeight: 22, alignItems: 'center', justifyContent: 'center' },
   marker: { fontSize: 16, fontWeight: '700', color: colors.textSecondary },

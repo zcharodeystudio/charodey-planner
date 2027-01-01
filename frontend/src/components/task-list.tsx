@@ -8,13 +8,14 @@ import { api, type Task, type TaskListItem } from '@/api/client';
 import { SwipeToDelete } from '@/components/swipe-to-delete';
 import { TaskCalendar } from '@/components/task-calendar';
 import { TaskCard } from '@/components/task-card';
+import { TaskCardSkeleton } from '@/components/ui/skeleton';
 import { WhenSheet } from '@/components/when-sheet';
 import { datePresets, formatDayLabel, isOverdue, rangeBounds, todayISO, type ViewRange } from '@/lib/dates';
 import { completeTask, skipOccurrence } from '@/lib/recurrence';
 import { getErrorMessage } from '@/lib/errors';
 import { t } from '@/lib/i18n';
 import { cancelTaskReminder, syncTaskReminder } from '@/lib/notifications';
-import { peekLatestTasks, peekTasksCache, readLatestTasks, readTasksCache, sameLists, sameTasks, setActiveTaskView, subscribePlannerCache, writeTasksCache } from '@/lib/planner-cache';
+import { peekTasksCache, readTasksCache, sameLists, sameTasks, setActiveTaskView, subscribePlannerCache, writeTasksCache } from '@/lib/planner-cache';
 import { showToast } from '@/lib/toast';
 import { useAuth } from '@/store/auth-context';
 import { useLocale } from '@/store/locale-context';
@@ -36,7 +37,7 @@ function viewSnapshot(userId: string, viewKey: string, date: string) {
 }
 
 function storedTasks(userId: string, viewKey: string, date: string) {
-  return viewSnapshot(userId, viewKey, date) ?? peekLatestTasks(userId);
+  return viewSnapshot(userId, viewKey, date);
 }
 
 async function readViewTasks(userId: string, viewKey: string, date: string) {
@@ -122,7 +123,10 @@ export function TaskList({ date, tools = false }: { date: string; tools?: boolea
       setTasks(next.tasks.map(normalize));
       setLists(next.lists);
       setLoading(false);
-    } else if (tasksRef.current.length === 0) setLoading(true);
+    } else {
+      setTasks([]);
+      setLoading(true);
+    }
   }
 
   const keep = (nextTasks: Task[], nextLists: TaskListItem[]) => {
@@ -146,8 +150,7 @@ export function TaskList({ date, tools = false }: { date: string; tools?: boolea
       const userId = user?.id ?? '';
       let showedCache = tasksRef.current.length > 0;
       if (userId && mode !== 'refresh') {
-        let cached = await readViewTasks(userId, viewKey, date);
-        if (!cached && tasksRef.current.length === 0) cached = peekLatestTasks(userId) ?? (await readLatestTasks(userId));
+        const cached = await readViewTasks(userId, viewKey, date);
         if (token !== loadGen.current || localRev.current !== revision) return;
         if (cached && tasksRef.current.length === 0) {
           showedCache = true;
@@ -162,7 +165,8 @@ export function TaskList({ date, tools = false }: { date: string; tools?: boolea
         const yearAgo = shiftYear(today);
         const fetchFrom = tools && planner.scope === 'overdue' && bounds.from > yearAgo ? yearAgo : bounds.from;
         const fetchTo = tools && planner.scope === 'overdue' ? today : bounds.to;
-        const [nextTasks, nextLists] = await Promise.all([
+        const listsWait = api.lists().catch(() => [] as TaskListItem[]);
+        const nextTasks = await (
           tools && planner.scope === 'favorites'
             ? api.favorites()
             : tools && planner.scope === 'untimed'
@@ -171,12 +175,14 @@ export function TaskList({ date, tools = false }: { date: string; tools?: boolea
                 ? api.allTasks()
                 : tools
                   ? api.taskRange(fetchFrom, fetchTo)
-                  : api.listTasks(date),
-          api.lists().catch(() => [] as TaskListItem[]),
-        ]);
+                  : api.listTasks(date)
+        );
         if (token !== loadGen.current || localRev.current !== revision) return;
         const normalized = nextTasks.map(normalize);
-        if (localRev.current !== revision) return;
+        keep(normalized, listsRef.current);
+        setLoading(false);
+        const nextLists = await listsWait;
+        if (token !== loadGen.current || localRev.current !== revision) return;
         keep(normalized, nextLists);
         if (userId && localRev.current === revision) writeTasksCache(userId, viewKey, normalized, nextLists);
         setError(null);
@@ -300,7 +306,7 @@ export function TaskList({ date, tools = false }: { date: string; tools?: boolea
   }, []);
 
   const toggle = async (task: Task) => {
-    if (pendingRef.current) return;
+    if (task.id.startsWith('tmp-') || pendingRef.current) return;
     const next = !task.done;
     const repeating = Boolean(next && task.repeat && task.repeat !== 'none');
     if (repeating) {
@@ -334,6 +340,7 @@ export function TaskList({ date, tools = false }: { date: string; tools?: boolea
   };
 
   const toggleStep = async (task: Task, stepId: string) => {
+    if (task.id.startsWith('tmp-')) return;
     const steps = (task.steps ?? []).map((step) => (step.id === stepId ? { ...step, done: !step.done } : step));
     publish((current) => current.map((item) => (item.id === task.id ? { ...item, steps } : item)));
     try {
@@ -345,6 +352,7 @@ export function TaskList({ date, tools = false }: { date: string; tools?: boolea
   };
 
   const toggleImportant = async (task: Task) => {
+    if (task.id.startsWith('tmp-')) return;
     const next = !task.important;
     publish((current) => current.map((item) => (item.id === task.id ? { ...item, important: next } : item)));
     try {
@@ -356,6 +364,7 @@ export function TaskList({ date, tools = false }: { date: string; tools?: boolea
   };
 
   const favorite = async (task: Task) => {
+    if (task.id.startsWith('tmp-')) return;
     const next = !task.favorite;
     publish((current) =>
       !next && planner.scope === 'favorites'
@@ -410,21 +419,61 @@ export function TaskList({ date, tools = false }: { date: string; tools?: boolea
     ignoreHide.current = true;
     savingQuickRef.current = true;
     setSavingQuick(true);
+    const date = tools && planner.scope === 'untimed' ? null : quickDate;
+    const time = tools && planner.scope === 'untimed' ? null : quickTime;
+    const listId = tools && planner.listId ? planner.listId : null;
+    const position = planner.newOnTop ? -Date.now() : 0;
+    const tempId = `tmp-${Date.now()}`;
+    const stamp = new Date().toISOString();
+    publish((current) => [
+      ...current,
+      normalize({
+        id: tempId,
+        title,
+        note: '',
+        date,
+        time,
+        remindAt: null,
+        done: false,
+        important: false,
+        isEvent: false,
+        favorite: false,
+        position,
+        repeat: 'none',
+        repeatDays: [],
+        repeatEvery: 1,
+        repeatUnit: 'week',
+        trackProgress: false,
+        progressDone: 0,
+        progressTotal: 0,
+        steps: [],
+        files: [],
+        listId,
+        dueDate: null,
+        boardId: null,
+        statusId: null,
+        createdAt: stamp,
+        updatedAt: stamp,
+      }),
+    ]);
+    setDraft('');
+    setQuick(false);
     try {
       const created = normalize(
         await api.createTask({
           title,
-          date: tools && planner.scope === 'untimed' ? null : quickDate,
-          time: tools && planner.scope === 'untimed' ? null : quickTime,
-          ...(tools && planner.listId ? { listId: planner.listId } : {}),
-          ...(planner.newOnTop ? { position: -Date.now() } : {}),
+          date,
+          time,
+          ...(listId ? { listId } : {}),
+          ...(planner.newOnTop ? { position } : {}),
         }),
       );
-      publish((current) => [...current, created]);
-      setDraft('');
-      setQuick(false);
+      publish((current) => current.map((item) => (item.id === tempId ? created : item)));
       showToast(t('taskAdded'));
     } catch (err) {
+      publish((current) => current.filter((item) => item.id !== tempId));
+      setDraft(title);
+      setQuick(true);
       showToast(getErrorMessage(err));
     } finally {
       savingQuickRef.current = false;
@@ -433,6 +482,7 @@ export function TaskList({ date, tools = false }: { date: string; tools?: boolea
   };
 
   const remove = async (task: Task) => {
+    if (task.id.startsWith('tmp-')) return;
     try {
       const skipped = await skipOccurrence(task);
       if (skipped) {
@@ -547,7 +597,11 @@ export function TaskList({ date, tools = false }: { date: string; tools?: boolea
         </View>
       ) : null}
       {loading && tasks.length === 0 ? (
-        <ActivityIndicator color={theme.primary} style={styles.loader} />
+        <View style={styles.loader}>
+          <TaskCardSkeleton />
+          <TaskCardSkeleton />
+          <TaskCardSkeleton />
+        </View>
       ) : (
         <View ref={scrollHostRef} style={styles.scroller} onLayout={measureList}>
         <ScrollView
@@ -569,7 +623,10 @@ export function TaskList({ date, tools = false }: { date: string; tools?: boolea
               mode={calendarMode}
               onMode={setCalendarMode}
               onAnchor={setDate}
-              onOpen={(task) => router.push(`/(app)/task/${task.id}` as Href)}
+              onOpen={(task) => {
+                if (task.id.startsWith('tmp-')) return;
+                router.push(`/(app)/task/${task.id}` as Href);
+              }}
               onOpenDay={(day) => {
                 setDate(day);
                 planner.apply({ layout: 'dates', range: 'day', scope: 'all', rangePinned: true });
@@ -645,7 +702,7 @@ export function TaskList({ date, tools = false }: { date: string; tools?: boolea
                             : undefined
                         }
                         onPress={() => {
-                          if (suppressPress.current) return;
+                          if (suppressPress.current || row.task.id.startsWith('tmp-')) return;
                           router.push(`/(app)/task/${row.task.id}` as Href);
                         }}
                         onToggle={() => void toggle(row.task)}
@@ -904,7 +961,7 @@ const styles = StyleSheet.create({
   scroller: { flex: 1 },
   list: { paddingHorizontal: spacing.lg, paddingBottom: 88, gap: spacing.sm },
   listQuick: { paddingBottom: 210 },
-  loader: { marginTop: spacing.xl },
+  loader: { marginTop: spacing.xl, paddingHorizontal: spacing.lg, gap: spacing.sm },
   empty: { paddingVertical: spacing.xl, gap: spacing.sm },
   emptyTitle: { fontSize: 18, fontWeight: '800', color: colors.text },
   emptyText: { fontSize: 15, lineHeight: 21, color: colors.textSecondary },

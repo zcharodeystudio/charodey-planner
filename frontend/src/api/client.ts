@@ -122,7 +122,7 @@ export type NoteTextStyle = {
 export type NoteSpan = NoteTextStyle & { text: string };
 export type NoteBlock = {
   id: string;
-  type: 'heading' | 'text' | 'bullet' | 'number' | 'todo' | 'table' | 'divider';
+  type: 'heading' | 'text' | 'bullet' | 'number' | 'todo' | 'table' | 'divider' | 'spacer';
   text: string;
   items: NoteBlockItem[];
   columns: string[];
@@ -215,7 +215,7 @@ async function refreshAccess() {
   return refreshPromise;
 }
 
-async function request<T>(path: string, init: RequestInit = {}, retry = true): Promise<T> {
+async function request<T>(path: string, init: RequestInit = {}, retry = true, again = true): Promise<T> {
   const headers = new Headers(init.headers);
   headers.set('Accept', 'application/json');
   if (init.body) headers.set('Content-Type', 'application/json');
@@ -226,6 +226,11 @@ async function request<T>(path: string, init: RequestInit = {}, retry = true): P
   try {
     response = await fetch(`${API_URL}${path}`, { ...init, headers });
   } catch {
+    const method = (init.method ?? 'GET').toUpperCase();
+    if (again && method === 'GET') {
+      await new Promise((resolve) => setTimeout(resolve, 350));
+      return request<T>(path, init, retry, false);
+    }
     throw new ApiError(t('noConnection'));
   }
 
